@@ -1,4 +1,5 @@
 import { DemoDrive } from "./sim.js";
+import { initDiag } from "./diag.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -242,11 +243,13 @@ $$("#speedBtns button").forEach(b => b.onclick = () => { sim.x = +b.dataset.x; m
 $$("#jumpBtns button").forEach(b => b.onclick = () => { sim.jump(b.dataset.jump); if (b.dataset.jump === "0") { tripMi = 0; } });
 
 /* ---------------- main loop ---------------- */
-let last = performance.now(), tripMi = 0, acc = 0;
+let last = performance.now(), tripMi = 0, acc = 0, lastSample = null, diagAcc = 0;
+const diag = initDiag({ root: $(".view.diag"), getSample: () => lastSample, say, chime });
 const ODO0 = 148213;
 function frame(now) {
   const dt = Math.min(.25, (now - last) / 1000); last = now; acc += dt;
-  const s = sim.step(dt);
+  const s = sim.step(dt); lastSample = s; diagAcc += dt;
+  if (diagAcc >= .5) { diagAcc = 0; diag.update(!$(".view.diag").hidden); }
   tripMi += s.spd * (dt * sim.x) / 3600;
   setSpeed(s.spd); setRpm(s.rpm);
   if (acc >= .25) { // tiles at 4 Hz
