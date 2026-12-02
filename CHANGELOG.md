@@ -1,0 +1,28 @@
+# Changelog
+
+All dates 2026. Versions match the build label on the SYS screen.
+
+## dash v0.5 (Dec 2)
+- LOG screen: current trip card (miles, time, peak trans temp, alerts), destination with remembered places, Work/Personal tag and business purpose, END + SAVE TRIP.
+- Trip list with ALL / WORK / UNTAGGED filters and one-tap tagging on untagged trips. Sample trips clear on the first real save.
+- Year summary (work, personal, untagged, work share) with an editable mileage rate and deduction estimate.
+- IRS-style CSV export. EMAIL LOG placeholder for Phase 2.
+- Saved trips add their miles to the MAINT odometer; the DASH odometer follows MAINT.
+
+## dash v0.4 (Dec 2)
+- PRE-TRIP screen: trip setup builds a checklist from live readings, DIAG codes and MAINT status; auto-checks, flagged items, verdict ring.
+- Checking an inspection item (brakes, front end) logs it to MAINT.
+
+## dash v0.3 (Dec 2)
+- MAINT screen: severe-duty schedule, open issues, planned work, service history, mods.
+- LOG SERVICE form, odometer edit, IMPORT BASELINE / EXPORT. Real truck data stays on the device, not in the repo.
+
+## dash v0.2 (Dec 2)
+- DIAG screen: stored, pending and permanent codes with notes and freeze frames; readiness monitors; misfire counters; PID explorer; code baseline; clear codes only when parked and confirmed.
+- P0456 note carries the truck's EVAP repair history.
+
+## dash v0.1 (Dec 2)
+- DASH screen with the demo drive simulator, 7-segment speed, RPM ladder, gauges and sparklines, tire pressures, local alert rules, chimes, RAVEN footer with local responses, SYS settings and theme tokens.
+
+## Phase 0 link test (Dec 2)
+- `index.html`: Web Bluetooth connection to the OBDLink CX, adapter init, supported PIDs, VIN, codes, live polling, GPS miles, IndexedDB recording, JSON export, read-only terminal, demo mode.

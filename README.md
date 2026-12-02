@@ -14,3 +14,42 @@ A single page that proves the tablet, browser and adapter combo:
 - DEMO MODE runs a simulated adapter so the page can be tried without the truck.
 
 Web Bluetooth needs an https page (or localhost), Chrome on Android, and Bluetooth plus Location turned on.
+
+## Dash app (`dash/`)
+
+The in-truck UI, built screen by screen on a demo drive simulator so it can be tried without the truck. Open `/dash/` on the Pages site (https://grimsockdesign.github.io/riglink/dash/). The layout is a fixed 1280×720 canvas scaled to the window, sized for a landscape 8" tablet. Tap the RIG//LINK logo for demo controls (speed, jump to CLIMB / HOT / LOW TIRE, toggle network).
+
+| Screen | What it does |
+| --- | --- |
+| DASH | 7-segment speed, RPM ladder, gear, gauges with sparklines (trans, coolant, volts, fuel, intake, oil), tire pressures, local alert rules with hysteresis and rate-of-rise, audio chimes, wake lock. |
+| DIAG | Stored, pending and permanent codes with notes and freeze frames, readiness monitors, misfire counters per cylinder, PID explorer, baseline list for known codes. Clearing codes only works when parked and confirmed. |
+| MAINT | Severe-duty service schedule with due/overdue status, open issues, planned work, service history and mods. LOG SERVICE form, odometer edit, IMPORT BASELINE / EXPORT. |
+| PRE-TRIP | Trip setup (days, miles, terrain, camper, towing, remote) builds a checklist from live readings, codes and MAINT status. Checking an inspection item logs it to MAINT. Verdict ring: GO / GO WITH FLAGS. |
+| LOG | Current trip card, Work/Personal tagging with business purpose, trip list filters, year summary with editable mileage rate, IRS-style CSV export. Saved trips advance the MAINT odometer. |
+| SYS | Skin (green / amber / ice), night mode, scanlines, audio, data source, build and demo drive controls. |
+
+The RAVEN footer runs on local canned responses for now. The Anthropic-backed version comes in Phase 2.
+
+### Files
+
+- `theme.css`: global tokens (colors, fonts, glow, sizes) and skins. Restyle the whole app from here.
+- `dash.css`: layout and per-screen styles.
+- `app.js`: main loop, DASH, alerts, audio, RAVEN footer, view switching.
+- `sim.js`: demo drive simulator.
+- `diag.js`, `maint.js`, `pretrip.js`, `log.js`: one module per screen.
+
+Plain ES modules, no build step.
+
+### Data and privacy
+
+Everything is stored on the device in `localStorage` (`rl-maint-v1`, `rl-pretrip-v1`, `rl-log-v1`). The repo is public, so the truck's real service history is not in it: MAINT shows sample data until a baseline JSON file is imported on the tablet with IMPORT BASELINE. Use EXPORT to back it up.
+
+API keys (Anthropic, Resend) never go in this repo or the page. In Phase 2 they live as secrets in a Cloudflare Worker that the app calls.
+
+## Roadmap
+
+- **Phase 0 (next):** drive test with the OBDLink CX. Confirm the link, find transmission temp (Mode 22 from the TCM) and TPMS, and record which codes the ASC delete and shutter delete leave behind for the DIAG baseline.
+- **Phase 1:** swap the simulator for the live adapter in `dash/`.
+- **Phase 2:** Cloudflare Worker proxy, RAVEN on the Anthropic API, AI pre-trip notes, emailed mileage logs via Resend, offline outbox.
+
+See `CHANGELOG.md` for what changed when.
