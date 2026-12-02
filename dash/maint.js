@@ -160,7 +160,7 @@ export function initMaint({ root, say, chime }) {
     $("#fCancel", root).onclick = () => { f.hidden = true; };
     $("#fSave", root).onclick = () => { onSave(); f.hidden = true; };
   }
-  function persist() { d.sample = false; save(d); render(); }
+  let persist = function () { d.sample = false; save(d); render(); };
 
   $("#mtFile", root).onchange = async e => {
     const file = e.target.files[0]; if (!file) return;
@@ -177,5 +177,16 @@ export function initMaint({ root, say, chime }) {
   }
 
   render();
-  return { getOdo: () => d.odo };
+  const listeners = [];
+  const _persist = persist;
+  persist = () => { _persist(); listeners.forEach(f => f()); };
+  return {
+    getOdo: () => d.odo,
+    getStatus: () => ({ items: items().map(i => ({ id: i.s.id, name: i.s.name, st: i.st, left: i.left, next: i.next })), issues: d.issues, sample: d.sample }),
+    logInspection(id, note) {
+      const s = SCHEDULE.find(x => x.id === id); if (!s) return;
+      d.history.push({ item: s.name + " (inspected)", mi: d.odo, date: new Date().toISOString().slice(0, 10), note: note || "Pre-trip check" }); persist();
+    },
+    onChange: f => listeners.push(f),
+  };
 }

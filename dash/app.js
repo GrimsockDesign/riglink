@@ -1,6 +1,7 @@
 import { DemoDrive } from "./sim.js";
 import { initDiag } from "./diag.js";
 import { initMaint } from "./maint.js";
+import { initPretrip } from "./pretrip.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -228,6 +229,7 @@ function clock() { const d = new Date(); $("#clock").textContent = d.toTimeStrin
 $$(".rail button").forEach(b => b.onclick = () => {
   $$(".rail button").forEach(x => x.classList.toggle("on", x === b));
   $$(".view").forEach(v => v.hidden = v.dataset.view !== b.dataset.view);
+  if (b.dataset.view === "pretrip" && typeof pretrip !== "undefined") pretrip.rebuild();
 });
 $$("#skinBtns button").forEach(b => b.onclick = () => { prefs.skin = b.dataset.skin; savePrefs(); applyPrefs(); });
 $$("#nightBtns button").forEach(b => b.onclick = () => { prefs.night = b.dataset.night; savePrefs(); applyPrefs(); });
@@ -247,11 +249,12 @@ $$("#jumpBtns button").forEach(b => b.onclick = () => { sim.jump(b.dataset.jump)
 let last = performance.now(), tripMi = 0, acc = 0, lastSample = null, diagAcc = 0;
 const maint = initMaint({ root: $(".view.maint"), say, chime });
 const diag = initDiag({ root: $(".view.diag"), getSample: () => lastSample, say, chime });
+const pretrip = initPretrip({ root: $(".view.pretrip"), getSample: () => lastSample, maint, diag, say, chime });
 const ODO0 = 148213;
 function frame(now) {
   const dt = Math.min(.25, (now - last) / 1000); last = now; acc += dt;
   const s = sim.step(dt); lastSample = s; diagAcc += dt;
-  if (diagAcc >= .5) { diagAcc = 0; diag.update(!$(".view.diag").hidden); }
+  if (diagAcc >= .5) { diagAcc = 0; diag.update(!$(".view.diag").hidden); pretrip.update(!$(".view.pretrip").hidden); }
   tripMi += s.spd * (dt * sim.x) / 3600;
   setSpeed(s.spd); setRpm(s.rpm);
   if (acc >= .25) { // tiles at 4 Hz

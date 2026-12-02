@@ -174,5 +174,5 @@ export function initDiag({ root, getSample, say, chime }) {
   }
 
   sel = data.stored[0]; render();
-  return { update };
+  return { update, getCodes: () => ({ stored: data.stored.map(c => c.code), pending: data.pending.map(c => c.code), mil: data.mil }) };
 }
