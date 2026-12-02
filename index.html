@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#030604">
+<title>RIG//LINK Phase 0</title>
+<style>
+/* RIG//LINK theme tokens: change the look here */
+:root{
+  --rl-bg:#030604; --rl-panel:#07110b; --rl-line:#1c4a2e;
+  --rl-primary:#3dff8f; --rl-dim:#7f9a88; --rl-link:#2de2e6;
+  --rl-warn:#ffb020; --rl-danger:#ff4040; --rl-hack:#ff4fd8;
+  --rl-font:"Share Tech Mono", ui-monospace, "Roboto Mono", monospace;
+  --rl-gap:8px; --rl-touch:52px;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--rl-bg);color:var(--rl-primary);font-family:var(--rl-font);font-size:15px}
+body{padding:env(safe-area-inset-top,0) max(10px,env(safe-area-inset-right,0)) 20px max(10px,env(safe-area-inset-left,0))}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--rl-line);font-size:13px;letter-spacing:.1em;color:var(--rl-dim)}
+header .brand{color:var(--rl-primary);font-size:17px} header .brand b{color:var(--rl-hack);font-weight:400}
+.st{display:flex;align-items:center;gap:6px}
+.dot{width:9px;height:9px;border-radius:50%;background:#333}
+.dot.on{background:var(--rl-primary);box-shadow:0 0 6px var(--rl-primary)}
+.dot.busy{background:var(--rl-warn);box-shadow:0 0 6px var(--rl-warn)}
+.dot.err{background:var(--rl-danger)}
+.bar{display:flex;flex-wrap:wrap;gap:var(--rl-gap);padding:10px 0}
+button{font-family:inherit;font-size:14px;letter-spacing:.08em;min-height:var(--rl-touch);padding:0 16px;background:var(--rl-panel);color:var(--rl-primary);border:1px solid var(--rl-primary);cursor:pointer}
+button.alt{color:var(--rl-link);border-color:var(--rl-link)}
+button.rec{color:var(--rl-danger);border-color:var(--rl-danger)}
+button:disabled{opacity:.35}
+button:focus-visible,input:focus-visible{outline:2px solid var(--rl-link);outline-offset:2px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--rl-gap)}
+.tile{border:1px solid var(--rl-line);padding:8px 10px;min-height:86px;display:flex;flex-direction:column;gap:2px}
+.tile .l{font-size:11px;letter-spacing:.14em;color:var(--rl-dim)}
+.tile .v{font-size:34px;line-height:1.1}
+.tile .u{font-size:12px;color:var(--rl-dim)}
+.tile.na{opacity:.35}
+.tile.warn{border-color:var(--rl-warn);color:var(--rl-warn)}
+.tile.dang{border-color:var(--rl-danger);color:var(--rl-danger)}
+.tile.gps{color:var(--rl-link);border-color:rgba(45,226,230,.4)}
+section{margin-top:14px;border:1px solid var(--rl-line);padding:10px}
+section h2{margin:0 0 8px;font-size:12px;letter-spacing:.16em;color:var(--rl-dim);font-weight:400}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;font-size:13px}
+.kv span:nth-child(odd){color:var(--rl-dim)}
+.kv span{overflow-wrap:anywhere}
+.row{display:flex;flex-wrap:wrap;gap:var(--rl-gap);align-items:center}
+input{font-family:inherit;font-size:15px;background:#000;color:var(--rl-primary);border:1px solid var(--rl-line);min-height:44px;padding:0 10px}
+input.cmd{flex:1;min-width:160px}
+#log{height:220px;overflow:auto;font-size:12px;line-height:1.45;color:var(--rl-dim);white-space:pre-wrap;background:#000;padding:6px}
+#log .tx{color:var(--rl-link)} #log .rx{color:var(--rl-primary)} #log .er{color:var(--rl-danger)}
+.hint{font-size:12px;color:var(--rl-dim);line-height:1.5}
+.dtc{color:var(--rl-warn)}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">RIG<b>//</b>LINK &middot; PHASE 0</span>
+  <span class="st"><span class="dot" id="dObd"></span><span id="sObd">OBD: NOT CONNECTED</span></span>
+  <span class="st"><span class="dot" id="dGps"></span><span id="sGps">GPS: OFF</span></span>
+  <span class="st"><span class="dot" id="dRec"></span><span id="sRec">LOG: IDLE</span></span>
+</header>
+
+<div class="bar">
+  <button id="bConnect">CONNECT CX</button>
+  <button id="bDemo" class="alt">DEMO MODE</button>
+  <button id="bRec" class="rec" disabled>START LOG</button>
+  <button id="bExport" class="alt" disabled>EXPORT LOG</button>
+  <button id="bDtc" disabled>READ CODES</button>
+  <button id="bDisc" disabled>DISCONNECT</button>
+</div>
+
+<div class="tiles" id="tiles"></div>
+
+<section>
+  <h2>VEHICLE + ADAPTER</h2>
+  <div class="kv" id="info"><span>STATUS</span><span>Tap CONNECT CX (or DEMO MODE to try it without the truck).</span></div>
+</section>
+
+<section>
+  <h2>TRIP CHECK</h2>
+  <div class="row">
+    <label for="odoStart">ODO START</label><input id="odoStart" inputmode="decimal" size="9">
+    <label for="odoEnd">ODO END</label><input id="odoEnd" inputmode="decimal" size="9">
+  </div>
+  <div class="kv" style="margin-top:8px">
+    <span>OBD MILES</span><span id="obdMi">0.00</span>
+    <span>GPS MILES</span><span id="gpsMi">0.00</span>
+    <span>SAMPLES</span><span id="nSamp">0</span>
+  </div>
+  <p class="hint">Write the dash odometer here at the start and end of the drive. The app counts miles from OBD speed and from GPS so we can compare all three.</p>
+</section>
+
+<section>
+  <h2>TERMINAL</h2>
+  <div class="row">
+    <input class="cmd" id="cmd" placeholder="e.g. 0105 or ATRV" autocomplete="off" autocapitalize="characters">
+    <button id="bSend" disabled>SEND</button>
+  </div>
+  <p class="hint">Live polling pauses while a command runs. Read-only requests only (Mode 01, 03, 09, 22 and AT commands).</p>
+  <div id="log"></div>
+</section>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const LOG_MAX=400;
+function log(msg,cls){const el=$("log");const d=document.createElement("div");if(cls)d.className=cls;d.textContent=new Date().toLocaleTimeString()+"  "+msg;el.appendChild(d);while(el.childNodes.length>LOG_MAX)el.removeChild(el.firstChild);el.scrollTop=el.scrollHeight;rawLog.push([Date.now(),cls||"",msg]);}
+const rawLog=[];
+function setDot(id,state,text,label){$(id).className="dot "+(state||"");if(label)$(label).textContent=text;}
+
+/* ---------- PIDs ---------- */
+const C2F=c=>c*9/5+32;
+const PIDS={
+  "0C":{n:"RPM",u:"rpm",f:b=>((b[0]*256+b[1])/4),d:0,fast:true},
+  "0D":{n:"SPEED",u:"mph",f:b=>b[0]*0.621371,d:0,fast:true},
+  "05":{n:"COOLANT",u:"°F",f:b=>C2F(b[0]-40),d:0,warn:225,dang:240},
+  "0F":{n:"INTAKE AIR",u:"°F",f:b=>C2F(b[0]-40),d:0},
+  "04":{n:"ENGINE LOAD",u:"%",f:b=>b[0]*100/255,d:0,fast:true},
+  "11":{n:"THROTTLE",u:"%",f:b=>b[0]*100/255,d:0,fast:true},
+  "42":{n:"MODULE VOLTS",u:"V",f:b=>(b[0]*256+b[1])/1000,d:1},
+  "2F":{n:"FUEL LEVEL",u:"%",f:b=>b[0]*100/255,d:0},
+  "46":{n:"AMBIENT",u:"°F",f:b=>C2F(b[0]-40),d:0},
+  "5C":{n:"OIL TEMP",u:"°F",f:b=>C2F(b[0]-40),d:0,warn:250,dang:270},
+  "1F":{n:"RUN TIME",u:"s",f:b=>b[0]*256+b[1],d:0},
+  "31":{n:"DIST SINCE CLR",u:"mi",f:b=>(b[0]*256+b[1])*0.621371,d:0},
+  "A6":{n:"ODOMETER",u:"mi",f:b=>((b[0]*16777216)+(b[1]<<16)+(b[2]<<8)+b[3])/10*0.621371,d:1}
+};
+const ORDER=["0D","0C","05","04","11","42","0F","2F","46","5C","1F","31","A6"];
+function buildTiles(){const t=$("tiles");t.innerHTML="";
+  for(const p of ORDER){const d=document.createElement("div");d.className="tile na";d.id="t"+p;d.innerHTML='<span class="l">'+PIDS[p].n+'</span><span class="v">--</span><span class="u">'+PIDS[p].u+'</span>';t.appendChild(d);}
+  const g=document.createElement("div");g.className="tile gps";g.id="tGPS";g.innerHTML='<span class="l">GPS SPEED</span><span class="v">--</span><span class="u">mph</span>';t.appendChild(g);}
+buildTiles();
+function showVal(p,v){const el=$("t"+p);if(!el)return;el.classList.remove("na");el.querySelector(".v").textContent=v==null?"--":v.toFixed(PIDS[p].d);
+  el.classList.toggle("warn",PIDS[p].warn!=null&&v>=PIDS[p].warn&&v<PIDS[p].dang);el.classList.toggle("dang",PIDS[p].dang!=null&&v>=PIDS[p].dang);}
+
+/* ---------- Transport: Web Bluetooth ---------- */
+const SERVICES=[0xfff0,0xffe0,0x18f0,"e7810a71-73ae-499d-8c15-faa9aef0c3f2"];
+class BleElm{
+  constructor(){this.buf="";this.waiter=null;this.dec=new TextDecoder();}
+  async connect(){
+    this.device=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SERVICES});
+    this.device.addEventListener("gattserverdisconnected",()=>{log("Adapter disconnected","er");onDisconnected();});
+    log("Connecting to "+(this.device.name||"device")+"...");
+    const server=await this.device.gatt.connect();
+    let svc=null;
+    for(const s of SERVICES){try{svc=await server.getPrimaryService(s);log("Using service "+s.toString(16));break;}catch(e){}}
+    if(!svc)throw new Error("No known OBD service on this device. Is it the OBDLink CX?");
+    const chars=await svc.getCharacteristics();
+    this.rx=chars.find(c=>c.properties.notify)||null;
+    this.tx=chars.find(c=>c.properties.write||c.properties.writeWithoutResponse)||null;
+    if(!this.rx||!this.tx)throw new Error("Adapter service is missing notify/write characteristics");
+    await this.rx.startNotifications();
+    this.rx.addEventListener("characteristicvaluechanged",e=>this.onData(e.target.value));
+    this.name=this.device.name||"BLE adapter";
+  }
+  onData(v){this.buf+=this.dec.decode(v);if(this.buf.indexOf(">")>-1&&this.waiter){const out=this.buf.slice(0,this.buf.indexOf(">"));this.buf=this.buf.slice(this.buf.indexOf(">")+1);const w=this.waiter;this.waiter=null;clearTimeout(w.t);w.res(out);}}
+  send(cmd,timeout){return new Promise(async(res,rej)=>{
+    this.buf="";this.waiter={res,t:setTimeout(()=>{this.waiter=null;res("TIMEOUT:"+this.buf);},timeout||3000)};
+    const data=new TextEncoder().encode(cmd+"\r");
+    try{ if(this.tx.properties.write) await this.tx.writeValueWithResponse(data); else await this.tx.writeValueWithoutResponse(data);}
+    catch(e){clearTimeout(this.waiter&&this.waiter.t);this.waiter=null;rej(e);}
+  });}
+  disconnect(){try{this.device.gatt.disconnect();}catch(e){}}
+}
+
+/* ---------- Transport: demo simulator ---------- */
+class SimElm{
+  constructor(){this.name="DEMO SIMULATOR";this.t0=Date.now();}
+  async connect(){}
+  hex(n,len){return n.toString(16).toUpperCase().padStart(len||2,"0");}
+  async send(cmd){await new Promise(r=>setTimeout(r,25));
+    const c=cmd.replace(/\s/g,"").toUpperCase();const s=(Date.now()-this.t0)/1000;
+    const spd=Math.max(0,Math.min(110,(s<20?0:(s-20)*2)+Math.sin(s/9)*8));const rpm=spd<1?720:900+spd*20+Math.sin(s/3)*150;
+    const cool=Math.min(95+40,40+20+s*0.8);const volts=spd<1?12.6:14.1;
+    if(c==="ATZ")return "\r\rELM327 v1.4b\r";
+    if(c==="ATI")return "ELM327 v1.4b";
+    if(c==="STI")return "STN2255 v5.10.3 (sim)";
+    if(c==="ATRV")return volts.toFixed(1)+"V";
+    if(c==="ATDPN")return "A6";
+    if(c==="ATDP")return "AUTO, ISO 15765-4 (CAN 11/500)";
+    if(c.startsWith("AT"))return "OK";
+    if(c==="0100")return "4100BE3FA813";
+    if(c==="0120")return "412080038001";
+    if(c==="0140")return "4140FED08400";
+    if(c==="0160")return "NO DATA";
+    if(c==="0902")return "014\r0:490201314335\r1:52523754543947\r2:53313233343536";
+    if(c==="03")return "4300";
+    const m=c.match(/^01([0-9A-F]{2})$/);if(m){const p=m[1];
+      const map={"0C":this.hex(Math.round(rpm*4),4),"0D":this.hex(Math.round(spd/0.621371)),"05":this.hex(Math.round(cool+40)),"0F":this.hex(Math.round(25+40)),
+        "04":this.hex(Math.round((20+spd/2)*2.55)),"11":this.hex(Math.round((15+spd/3)*2.55)),"42":this.hex(Math.round(volts*1000),4),"2F":this.hex(Math.round(62*2.55)),
+        "46":this.hex(Math.round(4+40)),"1F":this.hex(Math.round(s),4),"31":this.hex(1234,4)};
+      return map[p]?("41"+p+map[p]):"NO DATA";}
+    return "NO DATA";}
+  disconnect(){}
+}
+
+/* ---------- ELM helpers ---------- */
+let elm=null,polling=false,busy=Promise.resolve(),supported=new Set(),loopN=0,cmdTimeout=3000;
+function q(cmd,timeout){const p=busy.then(async()=>{log("> "+cmd,"tx");const r=await elm.send(cmd,timeout||cmdTimeout);const clean=r.replace(/\r+/g," | ").trim();log("< "+clean,r.startsWith("TIMEOUT")?"er":"rx");return r;});busy=p.catch(()=>{});return p;}
+const hexOnly=s=>s.replace(/SEARCHING\.\.\./g,"").replace(/[^0-9A-Fa-f\r\n:]/g,"").toUpperCase();
+function bytesAfter(resp,prefix){const lines=hexOnly(resp).split(/[\r\n]+/);for(const l of lines){const i=l.indexOf(prefix);if(i>-1){const h=l.slice(i+prefix.length);const b=[];for(let k=0;k+1<h.length;k+=2)b.push(parseInt(h.substr(k,2),16));return b;}}return null;}
+function joinMulti(resp){return hexOnly(resp).split(/[\r\n]+/).map(l=>l.trim()).filter(Boolean).map(l=>l.replace(/^[0-9A-F]:/,"")).filter(l=>!(l.length<=3&&!l.includes(":"))).join("");}
+function decodeDtcs(resp,mode){const all=joinMulti(resp);const i=all.indexOf(mode||"43");if(i<0)return [];let h=all.slice(i+2);
+  if(h.length%4===2)h=h.slice(2); // CAN count byte
+  const out=[];for(let k=0;k+3<h.length;k+=4){const w=h.substr(k,4);if(w==="0000")continue;const n=parseInt(w,16);out.push("PCBU"[n>>14]+((n>>12)&3)+w.slice(1));}return out;}
+
+function info(rows){const el=$("info");el.innerHTML="";for(const [k,v] of rows){const a=document.createElement("span");a.textContent=k;const b=document.createElement("span");b.textContent=v;if(k==="CODES"&&v!=="none")b.className="dtc";el.appendChild(a);el.appendChild(b);}}
+const meta={};
+function renderInfo(){info(Object.entries(meta));}
+
+async function init(){
+  setDot("dObd","busy","OBD: INITIALIZING","sObd");
+  await q("ATZ",5000);await q("ATE0");await q("ATL0");await q("ATS0");await q("ATH0");await q("ATSP0");
+  meta.ADAPTER=elm.name;
+  const ati=await q("ATI");meta.CHIP=ati.replace(/[\r>]/g," ").trim();
+  const sti=await q("STI");if(!/\?/.test(sti))meta.FIRMWARE=sti.replace(/[\r>]/g," ").trim();
+  const rv=await q("ATRV");meta["BATTERY (ADAPTER)"]=rv.replace(/[\r>]/g,"").trim();
+  for(const base of ["00","20","40","60","80","A0"]){
+    const r=await q("01"+base,base==="00"?10000:3000);const b=bytesAfter(r,"41"+base);if(!b||b.length<4)break;
+    const baseN=parseInt(base,16);for(let i=0;i<32;i++){if(b[i>>3]&(0x80>>(i&7))){supported.add((baseN+i+1).toString(16).toUpperCase().padStart(2,"0"));}}
+    if(!supported.has((baseN+32).toString(16).toUpperCase().padStart(2,"0")))break;}
+  const dp=await q("ATDP");meta.PROTOCOL=dp.replace(/[\r>]/g,"").trim();
+  meta["SUPPORTED PIDS"]=[...supported].sort().join(" ")||"none found";
+  const vin=await q("0902",5000);const vh=joinMulti(vin);const vi=vh.indexOf("4902");
+  if(vi>-1){let h=vh.slice(vi+6);let s="";for(let k=0;k+1<h.length;k+=2){const c=parseInt(h.substr(k,2),16);if(c>=48&&c<=90)s+=String.fromCharCode(c);}meta.VIN=s.slice(-17)||"not readable";}else meta.VIN="not readable";
+  await readCodes(false);
+  for(const p of ORDER){if(!supported.has(p)){const el=$("t"+p);if(el){el.classList.add("na");el.querySelector(".v").textContent="N/A";}}}
+  renderInfo();
+  setDot("dObd","on","OBD: LIVE · "+elm.name,"sObd");
+}
+async function readCodes(render){const r=await q("03",5000);const d=decodeDtcs(r);meta.CODES=d.length?d.join(", "):"none";
+  const p=await q("07",5000);const pd=decodeDtcs(p,"47");meta["PENDING CODES"]=pd.length?pd.join(", "):"none";if(render!==false)renderInfo();return d;}
+
+/* ---------- Polling + recording ---------- */
+const live={};let recording=false,samples=[],obdMiles=0,gpsMiles=0,lastSpdT=null,lastFix=null,recStart=null;
+async function pollLoop(){polling=true;
+  while(polling&&elm){loopN++;
+    const list=ORDER.filter(p=>supported.has(p)&&(PIDS[p].fast||loopN%6===1));
+    for(const p of list){if(!polling)break;try{const r=await q("01"+p);const b=bytesAfter(r,"41"+p);if(b&&b.length){const v=PIDS[p].f(b);live[p]=v;showVal(p,v);}}catch(e){log("Poll error: "+e.message,"er");polling=false;}}
+    const now=Date.now();if(live["0D"]!=null){if(lastSpdT)obdMiles+=live["0D"]*((now-lastSpdT)/3600000);lastSpdT=now;$("obdMi").textContent=obdMiles.toFixed(2);}
+    if(recording)snapshot();
+    await new Promise(r=>setTimeout(r,50));}
+}
+let lastSnap=0;
+function snapshot(){const t=Date.now();if(t-lastSnap<900)return;lastSnap=t;
+  samples.push({t,obd:{...live},gps:lastFix?{lat:lastFix.lat,lon:lastFix.lon,mph:lastFix.mph,acc:lastFix.acc,alt:lastFix.alt}:null});
+  $("nSamp").textContent=samples.length;if(samples.length%15===0)persist();}
+
+/* GPS */
+let gpsWatch=null;
+function startGps(){if(!("geolocation" in navigator)){setDot("dGps","err","GPS: UNAVAILABLE","sGps");return;}
+  gpsWatch=navigator.geolocation.watchPosition(p=>{const c=p.coords;const fix={lat:c.latitude,lon:c.longitude,mph:c.speed!=null?c.speed*2.23694:null,acc:c.accuracy,alt:c.altitude,t:p.timestamp};
+    if(lastFix&&c.accuracy<30&&lastFix.acc<30){const d=hav(lastFix,fix);if(d<0.5)gpsMiles+=d;}
+    lastFix=fix;$("gpsMi").textContent=gpsMiles.toFixed(2);
+    const el=$("tGPS");el.querySelector(".v").textContent=fix.mph!=null?fix.mph.toFixed(0):"--";
+    setDot("dGps","on","GPS: ±"+Math.round(c.accuracy)+"m","sGps");},
+    e=>{setDot("dGps","err","GPS: "+e.message.toUpperCase(),"sGps");},{enableHighAccuracy:true,maximumAge:0,timeout:20000});}
+function hav(a,b){const R=3958.8,r=x=>x*Math.PI/180;const dLa=r(b.lat-a.lat),dLo=r(b.lon-a.lon);const h=Math.sin(dLa/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h));}
+
+/* Wake lock */
+let wake=null;async function keepAwake(){try{if("wakeLock" in navigator){wake=await navigator.wakeLock.request("screen");}}catch(e){log("Wake lock refused: "+e.message,"er");}}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&(recording||elm))keepAwake();});
+
+/* IndexedDB persistence (survives a reload mid-drive) */
+let db=null;
+function openDb(){return new Promise(res=>{try{const r=indexedDB.open("riglink-p0",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>{db=r.result;res(db);};r.onerror=()=>res(null);}catch(e){res(null);}});}
+function persist(){if(!db)return;try{const tx=db.transaction("kv","readwrite");tx.objectStore("kv").put(buildExport(),"current");}catch(e){}}
+async function restore(){await openDb();if(!db)return;try{const tx=db.transaction("kv","readonly");const r=tx.objectStore("kv").get("current");r.onsuccess=()=>{const d=r.result;if(d&&d.samples&&d.samples.length){samples=d.samples;Object.assign(meta,d.meta||{});obdMiles=d.obdMiles||0;gpsMiles=d.gpsMiles||0;
+  $("nSamp").textContent=samples.length;$("obdMi").textContent=obdMiles.toFixed(2);$("gpsMi").textContent=gpsMiles.toFixed(2);$("odoStart").value=d.odoStart||"";$("odoEnd").value=d.odoEnd||"";
+  $("bExport").disabled=false;log("Restored "+samples.length+" samples from the last session. Export them before starting a new log.");}};}catch(e){}}
+
+function buildExport(){return {app:"RIG//LINK phase0",version:1,exported:new Date().toISOString(),recStart,meta,supported:[...supported],
+  odoStart:$("odoStart").value,odoEnd:$("odoEnd").value,obdMiles,gpsMiles,samples,rawLog:rawLog.slice(-3000),ua:navigator.userAgent};}
+function exportLog(){const blob=new Blob([JSON.stringify(buildExport())],{type:"application/json"});const a=document.createElement("a");
+  const stamp=new Date().toISOString().slice(0,16).replace(/[:T]/g,"-");a.href=URL.createObjectURL(blob);a.download="riglink-drive-"+stamp+".json";document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},2000);log("Exported "+samples.length+" samples.");}
+
+/* ---------- UI wiring ---------- */
+function onConnected(){["bRec","bDtc","bDisc","bSend"].forEach(i=>$(i).disabled=false);$("bConnect").disabled=true;$("bDemo").disabled=true;}
+function onDisconnected(){polling=false;elm=null;setDot("dObd","err","OBD: DISCONNECTED","sObd");["bDtc","bDisc","bSend"].forEach(i=>$(i).disabled=true);$("bConnect").disabled=false;$("bDemo").disabled=false;}
+async function start(transport){
+  try{elm=transport;await elm.connect();onConnected();startGps();keepAwake();await init();pollLoop();}
+  catch(e){log("Connect failed: "+e.message,"er");setDot("dObd","err","OBD: "+(e.name==="NotFoundError"?"NO DEVICE PICKED":"ERROR"),"sObd");elm=null;}
+}
+$("bConnect").onclick=()=>{if(!navigator.bluetooth){log("Web Bluetooth is not available. Use Chrome on Android, over https, with Bluetooth and Location turned on.","er");return;}start(new BleElm());};
+$("bDemo").onclick=()=>{supported=new Set();start(new SimElm());};
+$("bDisc").onclick=()=>{polling=false;if(elm)elm.disconnect();onDisconnected();};
+$("bDtc").onclick=async()=>{await readCodes();};
+$("bRec").onclick=()=>{recording=!recording;if(recording){if(!recStart){recStart=new Date().toISOString();}$("bRec").textContent="STOP LOG";setDot("dRec","busy","LOG: RECORDING","sRec");$("bExport").disabled=false;keepAwake();}
+  else{$("bRec").textContent="START LOG";setDot("dRec","","LOG: PAUSED · "+samples.length+" SAMPLES","sRec");persist();}};
+$("bExport").onclick=()=>{persist();exportLog();};
+async function sendCmd(){const v=$("cmd").value.trim().toUpperCase();if(!v||!elm)return;
+  if(/^(04|14|08|2E|31|3B|10 ?0[23]|27|ATMA|STMA)/.test(v.replace(/\s/g,""))){log("Blocked: that command can change or clear things on the truck. Phase 0 is read-only.","er");return;}
+  const was=polling;polling=false;await busy;await q(v,6000);if(was){pollLoop();}$("cmd").value="";}
+$("bSend").onclick=sendCmd;$("cmd").addEventListener("keydown",e=>{if(e.key==="Enter")sendCmd();});
+["odoStart","odoEnd"].forEach(i=>$(i).addEventListener("change",persist));
+restore();
+log("Ready. Chrome "+((navigator.userAgent.match(/Chrome\/(\d+)/)||[])[1]||"?")+(navigator.bluetooth?" · Web Bluetooth available":" · NO Web Bluetooth here"));
+</script>
+</body>
+</html>
