@@ -1,5 +1,6 @@
 import { DemoDrive } from "./sim.js";
 import { initDiag } from "./diag.js";
+import { initMaint } from "./maint.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -244,6 +245,7 @@ $$("#jumpBtns button").forEach(b => b.onclick = () => { sim.jump(b.dataset.jump)
 
 /* ---------------- main loop ---------------- */
 let last = performance.now(), tripMi = 0, acc = 0, lastSample = null, diagAcc = 0;
+const maint = initMaint({ root: $(".view.maint"), say, chime });
 const diag = initDiag({ root: $(".view.diag"), getSample: () => lastSample, say, chime });
 const ODO0 = 148213;
 function frame(now) {
