@@ -2,6 +2,9 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v0.5.1 (Dec 2)
+- Fix: on screens smaller than 1280×720 CSS pixels (like the Lenovo Tab M8), the dash shifted down and right after loading. The canvas is now centred with a transform instead of grid centring, and refits on load, font load and rotation.
+
 ## dash v0.5 (Dec 2)
 - LOG screen: current trip card (miles, time, peak trans temp, alerts), destination with remembered places, Work/Personal tag and business purpose, END + SAVE TRIP.
 - Trip list with ALL / WORK / UNTAGGED filters and one-tap tagging on untagged trips. Sample trips clear on the first real save.

@@ -6,8 +6,8 @@ button:focus-visible{outline:2px solid var(--rl-link);outline-offset:2px}
 .mono{font-family:var(--rl-font-data)}
 
 /* 1280x720 design canvas, scaled to fit any window */
-.viewport{position:fixed;inset:0;display:grid;place-items:center;background:#000}
-.stage{position:relative;width:1280px;height:720px;transform-origin:center;background:var(--rl-bg);color:var(--rl-primary);
+.viewport{position:fixed;inset:0;overflow:hidden;background:#000}
+.stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform-origin:center;transform:translate(-50%,-50%);background:var(--rl-bg);color:var(--rl-primary);
   font-family:var(--rl-font-data);display:grid;grid-template-columns:var(--rl-rail) 1fr;
   grid-template-rows:var(--rl-status) 1fr var(--rl-footer);overflow:hidden;filter:var(--rl-night-filter)}
 .scan{position:absolute;inset:0;pointer-events:none;z-index:50;opacity:var(--rl-scanlines);

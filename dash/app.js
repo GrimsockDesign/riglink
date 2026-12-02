@@ -22,8 +22,11 @@ function applyPrefs() {
 
 /* ---------------- fit 1280x720 stage to window ---------------- */
 const stage = $("#stage");
-function fit() { const s = Math.min(innerWidth / 1280, innerHeight / 720); stage.style.transform = `scale(${s})`; }
-addEventListener("resize", fit); fit();
+// Centre with translate, not grid: a 1280px grid item in a smaller window overflows its track and drifts right/down.
+function fit() { const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight;
+  const s = Math.min(vw / 1280, vh / 720); stage.style.transform = `translate(-50%,-50%) scale(${s})`; }
+addEventListener("resize", fit); addEventListener("orientationchange", () => setTimeout(fit, 250));
+addEventListener("load", fit); document.fonts?.ready.then(fit); fit();
 
 /* ---------------- 7-segment speed ---------------- */
 const SEG = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abcdfg" };
