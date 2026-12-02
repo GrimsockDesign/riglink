@@ -182,6 +182,7 @@ export function initMaint({ root, say, chime }) {
   persist = () => { _persist(); listeners.forEach(f => f()); };
   return {
     getOdo: () => d.odo,
+    addMiles(mi) { d.odo = Math.round((d.odo + mi) * 10) / 10; persist(); },
     getStatus: () => ({ items: items().map(i => ({ id: i.s.id, name: i.s.name, st: i.st, left: i.left, next: i.next })), issues: d.issues, sample: d.sample }),
     logInspection(id, note) {
       const s = SCHEDULE.find(x => x.id === id); if (!s) return;

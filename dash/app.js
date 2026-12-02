@@ -2,6 +2,7 @@ import { DemoDrive } from "./sim.js";
 import { initDiag } from "./diag.js";
 import { initMaint } from "./maint.js";
 import { initPretrip } from "./pretrip.js";
+import { initLog } from "./log.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -158,7 +159,7 @@ function raise(k, lv, v, extra) {
   if (snoozed[k] && snoozed[k] > Date.now() && lv < 2) return;
   const g = GAUGES[k]; const label = g ? g.label : "TIRE PRESSURE";
   const valTxt = g ? `${v.toFixed(g.dec || 0)}${g.unit}` : `${extra} · ${Math.round(v)} PSI`;
-  current = { k, lv };
+  current = { k, lv }; tripAlerts++;
   const a = $("#alert"); a.hidden = false; a.classList.toggle("danger", lv === 2);
   $("#aTitle").textContent = (lv === 2 ? "⚠ DANGER · " : "⚠ WARNING · ") + label;
   $("#aVal").textContent = valTxt;
@@ -246,21 +247,24 @@ $$("#speedBtns button").forEach(b => b.onclick = () => { sim.x = +b.dataset.x; m
 $$("#jumpBtns button").forEach(b => b.onclick = () => { sim.jump(b.dataset.jump); if (b.dataset.jump === "0") { tripMi = 0; } });
 
 /* ---------------- main loop ---------------- */
-let last = performance.now(), tripMi = 0, acc = 0, lastSample = null, diagAcc = 0;
+let last = performance.now(), tripMi = 0, acc = 0, lastSample = null, diagAcc = 0, tripStart = Date.now(), tripPeak = 0, tripAlerts = 0;
 const maint = initMaint({ root: $(".view.maint"), say, chime });
 const diag = initDiag({ root: $(".view.diag"), getSample: () => lastSample, say, chime });
+const tripLog = initLog({ root: $(".view.log"), maint, say, chime,
+  getTrip: () => ({ miles: tripMi, startedAt: tripStart, peakTrans: tripPeak, alerts: tripAlerts }),
+  resetTrip: () => { tripMi = 0; tripStart = Date.now(); tripPeak = 0; tripAlerts = 0; } });
 const pretrip = initPretrip({ root: $(".view.pretrip"), getSample: () => lastSample, maint, diag, say, chime });
 const ODO0 = 148213;
 function frame(now) {
   const dt = Math.min(.25, (now - last) / 1000); last = now; acc += dt;
   const s = sim.step(dt); lastSample = s; diagAcc += dt;
-  if (diagAcc >= .5) { diagAcc = 0; diag.update(!$(".view.diag").hidden); pretrip.update(!$(".view.pretrip").hidden); }
-  tripMi += s.spd * (dt * sim.x) / 3600;
+  if (diagAcc >= .5) { diagAcc = 0; diag.update(!$(".view.diag").hidden); pretrip.update(!$(".view.pretrip").hidden); tripLog.update(!$(".view.log").hidden); }
+  tripMi += s.spd * (dt * sim.x) / 3600; if (s.trans > tripPeak) tripPeak = s.trans;
   setSpeed(s.spd); setRpm(s.rpm);
   if (acc >= .25) { // tiles at 4 Hz
     acc = 0;
     $("#gear").textContent = s.gear; $("#load").textContent = Math.round(s.load);
-    $("#odo").textContent = Math.floor(ODO0 + tripMi).toLocaleString("en-US");
+    $("#odo").textContent = Math.floor(maint.getOdo() + tripMi).toLocaleString("en-US");
     $("#stTrip").textContent = `TRIP ${tripMi.toFixed(1)} MI`;
     $("#demoPhase").textContent = s.phase;
     updateGauge("trans", s.trans, s.simT); updateGauge("cool", s.cool, s.simT); updateGauge("volts", s.volts, s.simT);
