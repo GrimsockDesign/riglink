@@ -1,0 +1,272 @@
+import { DemoDrive } from "./sim.js";
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+
+/* ---------------- prefs ---------------- */
+const prefs = (() => { try { return JSON.parse(localStorage.getItem("rl-prefs") || "{}"); } catch { return {}; } })();
+function savePrefs() { try { localStorage.setItem("rl-prefs", JSON.stringify(prefs)); } catch {} }
+function applyPrefs() {
+  const root = document.documentElement;
+  root.dataset.skin = prefs.skin || "green";
+  root.dataset.night = prefs.night || "0";
+  if (prefs.scan != null) root.style.setProperty("--rl-scanlines", prefs.scan); else root.style.removeProperty("--rl-scanlines");
+  $$("#skinBtns button").forEach(b => b.classList.toggle("on", b.dataset.skin === root.dataset.skin));
+  $$("#nightBtns button").forEach(b => b.classList.toggle("on", b.dataset.night === root.dataset.night));
+  $$("#scanBtns button").forEach(b => b.classList.toggle("on", b.dataset.scan === String(prefs.scan ?? ".22")));
+}
+
+/* ---------------- fit 1280x720 stage to window ---------------- */
+const stage = $("#stage");
+function fit() { const s = Math.min(innerWidth / 1280, innerHeight / 720); stage.style.transform = `scale(${s})`; }
+addEventListener("resize", fit); fit();
+
+/* ---------------- 7-segment speed ---------------- */
+const SEG = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abcdfg" };
+const W = 98, H = 196, T = 16;
+const POLY = {
+  a: [[T, 0], [W - T, 0], [W - 2 * T, T], [2 * T, T]],
+  d: [[2 * T, H - T], [W - 2 * T, H - T], [W - T, H], [T, H]],
+  g: [[T, H / 2], [2 * T, H / 2 - T / 2], [W - 2 * T, H / 2 - T / 2], [W - T, H / 2], [W - 2 * T, H / 2 + T / 2], [2 * T, H / 2 + T / 2]],
+  f: [[0, T], [T, 2 * T], [T, H / 2 - T], [0, H / 2 - T / 2]],
+  b: [[W, T], [W, H / 2 - T / 2], [W - T, H / 2 - T], [W - T, 2 * T]],
+  e: [[0, H / 2 + T / 2], [T, H / 2 + T], [T, H - 2 * T], [0, H - T]],
+  c: [[W, H / 2 + T / 2], [W, H - T], [W - T, H - 2 * T], [W - T, H / 2 + T]],
+};
+const segEl = $("#seg");
+const digits = [0, 1, 2].map(() => {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `-2 -2 ${W + 4} ${H + 4}`);
+  const parts = {};
+  for (const k in POLY) { const p = document.createElementNS(ns, "polygon"); p.setAttribute("points", POLY[k].map(q => q.join(",")).join(" ")); p.setAttribute("class", "off"); svg.appendChild(p); parts[k] = p; }
+  segEl.appendChild(svg); return parts;
+});
+function setSpeed(mph) {
+  const s = String(Math.max(0, Math.min(199, Math.round(mph)))).padStart(3, " ");
+  [...s].forEach((ch, i) => { const lit = ch === " " ? "" : SEG[ch]; for (const k in digits[i]) digits[i][k].setAttribute("class", lit.includes(k) ? "on" : "off"); });
+}
+
+/* ---------------- RPM ladder ---------------- */
+const rpmEl = $("#rpm"); const BARS = 30;
+for (let i = 0; i < BARS; i++) { const b = document.createElement("i"); b.style.height = (28 + (i / (BARS - 1)) * 72) + "%"; if (i >= 22) b.classList.add("hi"); if (i >= 27) b.classList.add("red"); rpmEl.appendChild(b); }
+const rpmBars = [...rpmEl.children];
+function setRpm(r) { const n = Math.round((r / 6000) * BARS); rpmBars.forEach((b, i) => b.classList.toggle("on", i < n)); $("#rpmVal").textContent = Math.round(r / 10) * 10; }
+
+/* ---------------- gauge tiles ---------------- */
+const GAUGES = {
+  trans: { label: "TRANS TEMP", unit: "°F", min: 100, max: 280, warn: 220, danger: 240, rate: true },
+  cool:  { label: "COOLANT",    unit: "°F", min: 100, max: 260, warn: 225, danger: 240 },
+  volts: { label: "BATTERY",    unit: "V",  min: 10,  max: 16,  lowWarn: 12.8, lowDanger: 12.0, dec: 1 },
+  fuel:  { label: "FUEL",       unit: "%",  min: 0,   max: 100, lowWarn: 15, lowDanger: 7 },
+  iat:   { label: "INTAKE AIR", unit: "°F", min: 0,   max: 200 },
+  oil:   { label: "OIL TEMP",   unit: "°F", min: 100, max: 300, warn: 250, danger: 270 },
+};
+const HIST = 150;
+for (const el of $$(".g[data-k]")) {
+  const g = GAUGES[el.dataset.k];
+  el.innerHTML = `<div class="top"><span class="lbl">${g.label}</span><span class="state">NOMINAL</span></div>
+    <div><span class="val">--</span><span class="unit">${g.unit}</span></div>
+    <canvas></canvas><div class="bar"><b></b></div><div class="note"></div>`;
+  const bar = $(".bar", el);
+  const tick = (v, cls) => { if (v == null) return; const u = document.createElement("u"); if (cls) u.className = cls; u.style.left = ((v - g.min) / (g.max - g.min) * 100) + "%"; bar.appendChild(u); };
+  tick(g.warn); tick(g.danger, "d"); tick(g.lowWarn); tick(g.lowDanger, "d");
+  g.el = el; g.hist = []; g.level = 0;
+}
+function level(g, v) {
+  const h = g.level; // hysteresis: need to drop 3 units below a line to clear it
+  if (g.danger != null && v >= g.danger - (h >= 2 ? 3 : 0)) return 2;
+  if (g.warn != null && v >= g.warn - (h >= 1 ? 3 : 0)) return 1;
+  if (g.lowDanger != null && v <= g.lowDanger + (h >= 2 ? 0.2 : 0)) return 2;
+  if (g.lowWarn != null && v <= g.lowWarn + (h >= 1 ? (g.dec ? 0.2 : 2) : 0)) return 1;
+  return 0;
+}
+function slopePerMin(g) { // over the last ~60 samples of sim time
+  const h = g.hist; if (h.length < 20) return 0; const a = h[Math.max(0, h.length - 60)], b = h[h.length - 1];
+  const dt = (b.t - a.t) / 60; return dt > 0 ? (b.v - a.v) / dt : 0;
+}
+function drawSpark(g) {
+  const c = $("canvas", g.el); const dpr = devicePixelRatio || 1; const w = c.clientWidth, h = c.clientHeight;
+  if (!w) return; if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const ctx = c.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  const col = getComputedStyle(g.el).color; const y = v => h - 2 - ((v - g.min) / (g.max - g.min)) * (h - 4);
+  ctx.strokeStyle = col; ctx.globalAlpha = .18; ctx.setLineDash([2, 4]);
+  for (const line of [g.warn, g.danger, g.lowWarn]) if (line != null) { ctx.beginPath(); ctx.moveTo(0, y(line)); ctx.lineTo(w, y(line)); ctx.stroke(); }
+  ctx.setLineDash([]); const pts = g.hist; if (pts.length < 2) return;
+  ctx.beginPath(); pts.forEach((p, i) => { const x = (i / (HIST - 1)) * w; i ? ctx.lineTo(x, y(p.v)) : ctx.moveTo(x, y(p.v)); });
+  ctx.globalAlpha = 1; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.lineTo(((pts.length - 1) / (HIST - 1)) * w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.globalAlpha = .12; ctx.fillStyle = col; ctx.fill();
+  const lx = ((pts.length - 1) / (HIST - 1)) * w, ly = y(pts[pts.length - 1].v); ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(lx, ly, 3, 0, 7); ctx.fill();
+}
+function updateGauge(k, v, simT) {
+  const g = GAUGES[k]; const el = g.el;
+  g.hist.push({ v, t: simT }); if (g.hist.length > HIST) g.hist.shift();
+  $(".val", el).textContent = v.toFixed(g.dec || 0);
+  const pct = Math.max(0, Math.min(100, (v - g.min) / (g.max - g.min) * 100)); $(".bar b", el).style.width = pct + "%";
+  const lv = level(g, v); const slope = g.rate ? slopePerMin(g) : 0;
+  el.classList.toggle("warn", lv === 1); el.classList.toggle("danger", lv === 2);
+  let state = ["NOMINAL", "WARNING", "DANGER"][lv]; if (g.rate && slope > 4 && lv === 0 && v > 190) state = "RISING";
+  $(".state", el).textContent = state;
+  let note = "";
+  if (k === "trans") note = (slope >= 0 ? "+" : "") + slope.toFixed(1) + "°/MIN · WARN 220 · DANGER 240";
+  if (k === "cool") note = lv ? "WARN 225 · DANGER 240" : (v < 180 ? "WARMING UP" : "OPERATING TEMP");
+  if (k === "volts") note = v >= 13.2 ? "CHARGING" : "NOT CHARGING";
+  if (k === "fuel") note = "≈ " + Math.round(v / 100 * 26 * 12) + " MI RANGE";
+  if (k === "iat") note = "AMBIENT +" + Math.max(0, Math.round(v - 64)) + "°";
+  if (k === "oil") note = "DEMO DATA · MODE 22 ON RAM";
+  $(".note", el).textContent = note;
+  const prev = g.level; g.level = lv;
+  if (lv > prev) raise(k, lv, v);
+  if (g.rate && lv === 0 && slope > 5 && v > 200 && !g.preWarned) { g.preWarned = true; say(`Trans climbing ${slope.toFixed(0)}°/min on this grade. Grab a lower gear or Tow/Haul before it gets hot.`, "warn"); }
+  if (lv === 0 && v < 190) g.preWarned = false;
+}
+
+/* ---------------- tires ---------------- */
+const TIRE_BASE = 40; let tireLevel = 0;
+const TIRE_NAMES = ["LEFT-FRONT", "RIGHT-FRONT", "LEFT-REAR", "RIGHT-REAR"];
+function updateTires(t) {
+  let worst = -1, worstV = 99;
+  $$(".tp").forEach((el, i) => { el.textContent = Math.round(t[i]); const low = t[i] < TIRE_BASE * 0.9; el.classList.toggle("low", low); if (low && t[i] < worstV) { worst = i; worstV = t[i]; } });
+  const lv = worst < 0 ? 0 : (worstV < TIRE_BASE * 0.8 ? 2 : 1);
+  const el = $("#tpms"); el.classList.toggle("warn", lv === 1); el.classList.toggle("danger", lv === 2);
+  $("#tpNote").textContent = lv ? `${TIRE_NAMES[worst]} ${Math.round(TIRE_BASE - worstV)} PSI LOW` : `37" · BASE ${TIRE_BASE} · DEMO DATA`;
+  if (lv > tireLevel) raise("tires", lv, worstV, TIRE_NAMES[worst]);
+  tireLevel = lv;
+}
+
+/* ---------------- alerts ---------------- */
+const ACTIONS = {
+  trans: [
+    ["Grab a lower gear or Tow/Haul so the converter locks up.", "Ease off the throttle and let speed drop.", "Pull off if it reaches 240°F."],
+    ["Pull off at the next safe spot.", "Idle in Park or Neutral for 3 to 5 minutes. Don't shut it off.", "Move on once it's back under 210°F."]],
+  cool: [
+    ["Drop the load: lower gear, less throttle.", "A/C off. Heater on full sheds extra heat.", "Pull off if it keeps climbing."],
+    ["Pull over and idle. Shut down if it keeps rising.", "Never open the radiator cap hot."]],
+  volts: [["The alternator may not be charging.", "Shed loads: light bar, inverter, A/C.", "Head for help before the battery runs flat."],
+          ["Battery is draining fast.", "Find a safe stop while the engine still runs."]],
+  fuel: [["Low fuel. Find the next fuel stop in onX."], ["Fuel critical. Stop and refuel or plan a recovery."]],
+  oil: [["Oil is running hot. Lower gear, less load."], ["Pull over and let the engine idle down."]],
+  tires: [["Check for a puncture or a damaged bead at the next stop.", "Air up before more trail miles."],
+          ["Stop soon. Running this low can break the bead on a 37.", "Air up or swap to the spare."]],
+};
+const snoozed = {};
+let current = null;
+function raise(k, lv, v, extra) {
+  if (snoozed[k] && snoozed[k] > Date.now() && lv < 2) return;
+  const g = GAUGES[k]; const label = g ? g.label : "TIRE PRESSURE";
+  const valTxt = g ? `${v.toFixed(g.dec || 0)}${g.unit}` : `${extra} · ${Math.round(v)} PSI`;
+  current = { k, lv };
+  const a = $("#alert"); a.hidden = false; a.classList.toggle("danger", lv === 2);
+  $("#aTitle").textContent = (lv === 2 ? "⚠ DANGER · " : "⚠ WARNING · ") + label;
+  $("#aVal").textContent = valTxt;
+  $("#aSteps").innerHTML = ""; for (const s of ACTIONS[k][lv - 1]) { const li = document.createElement("li"); li.textContent = s; $("#aSteps").appendChild(li); }
+  chime(lv === 2 ? "danger" : "warn");
+  say(`${label} ${lv === 2 ? "DANGER" : "warning"}: ${valTxt}. ${ACTIONS[k][lv - 1][0]}`, lv === 2 ? "danger" : "warn", true);
+}
+$("#aAck").onclick = () => { $("#alert").hidden = true; current = null; };
+$("#aSnooze").onclick = () => { if (current) snoozed[current.k] = Date.now() + 10 * 60 * 1000; $("#alert").hidden = true; say("Snoozed for 10 minutes. Danger still breaks through."); };
+$("#aAsk").onclick = () => {
+  const q = current ? `What should I do about ${GAUGES[current.k]?.label || "tire pressure"}?` : "";
+  if (online()) say("RAVEN goes live in Phase 2. Saved your question so the AI can pick it up then.");
+  else { queue.push(q); updateNet(); say(`No signal. Question queued (${queue.length}) for when we're back online.`); }
+};
+
+/* ---------------- audio ---------------- */
+let actx = null;
+function armAudio() { if (actx) return; try { actx = new (window.AudioContext || window.webkitAudioContext)(); $("#aiAudio").textContent = "AUDIO ON"; } catch {} }
+addEventListener("pointerdown", armAudio, { once: false });
+function tone(f, start, dur, type = "sine", vol = .25) {
+  const o = actx.createOscillator(), g = actx.createGain(); o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(0, actx.currentTime + start); g.gain.linearRampToValueAtTime(vol, actx.currentTime + start + .01);
+  g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime + start + dur); o.connect(g).connect(actx.destination); o.start(actx.currentTime + start); o.stop(actx.currentTime + start + dur + .05);
+}
+function chime(kind) {
+  if (!actx || prefs.mute) return;
+  if (kind === "warn") { tone(880, 0, .16, "triangle"); tone(880, .22, .16, "triangle"); }
+  if (kind === "danger") { for (let i = 0; i < 3; i++) tone(440, i * .26, .2, "square", .18); }
+  if (kind === "msg") { tone(1320, 0, .09, "sine", .12); tone(1760, .1, .12, "sine", .1); }
+}
+$("#aiAudio").onclick = e => { e.stopPropagation(); if (!actx) { armAudio(); return; } prefs.mute = !prefs.mute; savePrefs(); $("#aiAudio").textContent = prefs.mute ? "AUDIO MUTED" : "AUDIO ON"; };
+
+/* ---------------- RAVEN footer ---------------- */
+const history = []; let typing = null;
+function say(text, cls = "", silent = false) {
+  const t = new Date(); history.push({ t, text, cls });
+  const p = document.createElement("p"); if (cls) p.className = cls;
+  p.innerHTML = `<time>${t.toTimeString().slice(0, 5)}</time>`; p.append(text); $("#drawerBody").appendChild(p); $("#drawerBody").scrollTop = 1e9;
+  const el = $("#aiMsg"); el.className = "msg " + cls; clearInterval(typing); let i = 0;
+  typing = setInterval(() => { el.textContent = text.slice(0, ++i); if (i >= text.length) clearInterval(typing); }, 18);
+  if (!silent) chime("msg");
+}
+$("#ai").onclick = () => { $("#drawer").hidden = !$("#drawer").hidden; };
+$("#drawerClose").onclick = () => { $("#drawer").hidden = true; };
+
+/* ---------------- net / status ---------------- */
+let netSim = true; const queue = [];
+const online = () => navigator.onLine && netSim;
+function updateNet() {
+  const on = online();
+  $("#stNet .dot").className = "dot " + (on ? "on" : "off");
+  $("#stNet span").textContent = on ? "NET ONLINE" : `NET OFFLINE${queue.length ? " · " + queue.length + " QUEUED" : ""}`;
+  const b = $("#aiNet"); b.textContent = on ? "ONLINE" : "OFFLINE" + (queue.length ? ` · ${queue.length}` : ""); b.classList.toggle("off", !on);
+}
+addEventListener("online", updateNet); addEventListener("offline", updateNet);
+$("#netToggle").onclick = () => {
+  netSim = !netSim; updateNet();
+  if (online() && queue.length) { say(`Back online. ${queue.length} queued question${queue.length > 1 ? "s" : ""} will go to RAVEN once the AI is wired up (Phase 2).`); queue.length = 0; updateNet(); }
+  else if (!online()) say("Signal lost. Still tracking, logging and alerting locally.");
+};
+function setStatus() {
+  $("#stObd .dot").className = "dot link"; $("#stObd span").textContent = "OBD DEMO";
+  $("#stGps .dot").className = "dot link"; $("#stGps span").textContent = "GPS SIM";
+}
+function clock() { const d = new Date(); $("#clock").textContent = d.toTimeString().slice(0, 5); }
+
+/* ---------------- views ---------------- */
+$$(".rail button").forEach(b => b.onclick = () => {
+  $$(".rail button").forEach(x => x.classList.toggle("on", x === b));
+  $$(".view").forEach(v => v.hidden = v.dataset.view !== b.dataset.view);
+});
+$$("#skinBtns button").forEach(b => b.onclick = () => { prefs.skin = b.dataset.skin; savePrefs(); applyPrefs(); });
+$$("#nightBtns button").forEach(b => b.onclick = () => { prefs.night = b.dataset.night; savePrefs(); applyPrefs(); });
+$$("#scanBtns button").forEach(b => b.onclick = () => { prefs.scan = b.dataset.scan; savePrefs(); applyPrefs(); });
+$("#testWarn").onclick = () => { armAudio(); chime("warn"); };
+$("#testDanger").onclick = () => { armAudio(); chime("danger"); };
+$("#testMsg").onclick = () => { armAudio(); say("Test message. This is how RAVEN sounds."); };
+
+/* ---------------- demo controls ---------------- */
+const sim = new DemoDrive();
+$("#brand").onclick = () => { $("#demoCtl").hidden = !$("#demoCtl").hidden; };
+function markSpeed() { $$("#speedBtns button").forEach(b => b.classList.toggle("on", +b.dataset.x === sim.x)); }
+$$("#speedBtns button").forEach(b => b.onclick = () => { sim.x = +b.dataset.x; markSpeed(); });
+$$("#jumpBtns button").forEach(b => b.onclick = () => { sim.jump(b.dataset.jump); if (b.dataset.jump === "0") { tripMi = 0; } });
+
+/* ---------------- main loop ---------------- */
+let last = performance.now(), tripMi = 0, acc = 0;
+const ODO0 = 148213;
+function frame(now) {
+  const dt = Math.min(.25, (now - last) / 1000); last = now; acc += dt;
+  const s = sim.step(dt);
+  tripMi += s.spd * (dt * sim.x) / 3600;
+  setSpeed(s.spd); setRpm(s.rpm);
+  if (acc >= .25) { // tiles at 4 Hz
+    acc = 0;
+    $("#gear").textContent = s.gear; $("#load").textContent = Math.round(s.load);
+    $("#odo").textContent = Math.floor(ODO0 + tripMi).toLocaleString("en-US");
+    $("#stTrip").textContent = `TRIP ${tripMi.toFixed(1)} MI`;
+    $("#demoPhase").textContent = s.phase;
+    updateGauge("trans", s.trans, s.simT); updateGauge("cool", s.cool, s.simT); updateGauge("volts", s.volts, s.simT);
+    updateGauge("fuel", s.fuel, s.simT); updateGauge("iat", s.iat, s.simT); updateGauge("oil", s.oil, s.simT);
+    updateTires(s.tires);
+    for (const k in GAUGES) drawSpark(GAUGES[k]);
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------------- boot ---------------- */
+applyPrefs(); setStatus(); updateNet(); clock(); setInterval(clock, 5000); markSpeed();
+$("#stDemo").hidden = false;
+say("Demo drive running. Tap RIG//LINK for demo controls, or tap here for the RAVEN log.", "", true);
+requestAnimationFrame(frame);
+async function wake() { try { if ("wakeLock" in navigator && document.visibilityState === "visible") await navigator.wakeLock.request("screen"); } catch {} }
+wake(); document.addEventListener("visibilitychange", wake);

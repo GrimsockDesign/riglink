@@ -1,0 +1,45 @@
+/* =========================================================
+   RIG//LINK theme tokens. Every visual decision lives here.
+   Skins and night mode only redefine tokens.
+   ========================================================= */
+:root{
+  /* palette */
+  --rl-bg:#020403;
+  --rl-panel:#06100a;
+  --rl-line:#1c4a2e;
+  --rl-line-hot:#2e7a4b;
+  --rl-primary:#3dff8f;      /* segment green */
+  --rl-primary-dim:#0f2a1a;  /* unlit segments, empty bars */
+  --rl-dim:#7f9a88;
+  --rl-link:#2de2e6;         /* AI + network */
+  --rl-warn:#ffb020;
+  --rl-danger:#ff4040;
+  --rl-hack:#ff4fd8;         /* sparing accent */
+
+  /* type */
+  --rl-font-ui:"Chakra Petch", "Rajdhani", system-ui, sans-serif;
+  --rl-font-data:"Share Tech Mono", ui-monospace, "Roboto Mono", monospace;
+  --rl-seg-skew:-6deg;
+
+  /* effects */
+  --rl-glow:0 0 10px color-mix(in srgb, var(--rl-primary) 55%, transparent);
+  --rl-scanlines:.22;        /* 0 = off */
+  --rl-chamfer:14px;
+  --rl-flicker:1;            /* 0 disables flicker FX */
+  --rl-night-filter:none;
+
+  /* layout */
+  --rl-gap:8px;
+  --rl-touch:56px;
+  --rl-rail:92px;
+  --rl-status:34px;
+  --rl-footer:64px;
+  color-scheme:dark;
+}
+
+/* Skins */
+[data-skin="amber"]{--rl-primary:#ffb020;--rl-primary-dim:#2a1c06;--rl-line:#4a3510;--rl-line-hot:#7a5818;--rl-dim:#a08a66;--rl-warn:#ff7a1a}
+[data-skin="ice"]{--rl-primary:#7fe7ff;--rl-primary-dim:#0c2129;--rl-line:#1b4251;--rl-line-hot:#2c6d84;--rl-dim:#7d98a3}
+
+/* Night mode: dimmer primaries, heavier scanlines */
+[data-night="1"]{--rl-scanlines:.35;--rl-night-filter:brightness(.55) saturate(.85)}

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en" data-skin="green" data-night="0">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#020403">
+<title>RIG//LINK</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Share+Tech+Mono&display=swap">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="dash.css">
+</head>
+<body>
+<div class="viewport" id="viewport">
+<div class="stage" id="stage">
+
+  <header class="status">
+    <button class="brand" id="brand" aria-label="Toggle demo controls">RIG<b>//</b>LINK</button>
+    <span class="st" id="stObd"><i class="dot"></i><span>OBD</span></span>
+    <span class="st" id="stNet"><i class="dot"></i><span>NET</span></span>
+    <span class="st" id="stGps"><i class="dot"></i><span>GPS</span></span>
+    <span class="st demo" id="stDemo" hidden>DEMO &middot; <span id="demoPhase">WARM-UP</span></span>
+    <span class="sp"></span>
+    <span class="st" id="stTrip">TRIP 0.0 MI</span>
+    <span class="st clock" id="clock">--:--</span>
+  </header>
+
+  <nav class="rail" id="rail">
+    <button class="on" data-view="dash">DASH</button>
+    <button data-view="diag">DIAG</button>
+    <button data-view="maint">MAINT</button>
+    <button data-view="pretrip">PRE&#8209;TRIP</button>
+    <button data-view="log">LOG</button>
+    <button data-view="sys">SYS</button>
+  </nav>
+
+  <main class="main">
+    <!-- DASH -->
+    <section class="view dash" data-view="dash">
+      <div class="cluster tile" id="cluster">
+        <div class="lbl">SPEED</div>
+        <div class="seg" id="seg"></div>
+        <div class="speed-unit">MPH</div>
+        <div class="rpm-wrap">
+          <div class="row-lbl"><span class="lbl">RPM &times;1000</span><span class="mono" id="rpmVal">0</span></div>
+          <div class="rpm" id="rpm"></div>
+          <div class="rpm-scale"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span></div>
+        </div>
+        <div class="mini">
+          <div><span class="lbl">GEAR</span><b id="gear">P</b></div>
+          <div><span class="lbl">LOAD</span><b id="load">0</b><small>%</small></div>
+          <div><span class="lbl">ODO</span><b id="odo">148,213</b></div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="tile g hero" data-k="trans"></div>
+        <div class="tile g" data-k="cool"></div>
+        <div class="tile g" data-k="volts"></div>
+        <div class="tile g" data-k="fuel"></div>
+        <div class="tile g tpms" id="tpms">
+          <div class="lbl">TIRES &middot; PSI</div>
+          <div class="tp-body">
+            <span class="tp" data-i="0">--</span><span class="truck" aria-hidden="true"><i></i><i></i></span><span class="tp" data-i="1">--</span>
+            <span class="tp" data-i="2">--</span><span class="tp" data-i="3">--</span>
+          </div>
+          <div class="note" id="tpNote">37&quot; &middot; BASE 40</div>
+        </div>
+        <div class="tile g" data-k="iat"></div>
+        <div class="tile g" data-k="oil"></div>
+      </div>
+
+      <div class="alert" id="alert" hidden role="alertdialog" aria-live="assertive">
+        <div class="a-h"><span id="aTitle">WARNING</span><span id="aSrc">LOCAL RULE</span></div>
+        <div class="a-v" id="aVal"></div>
+        <ul class="a-steps" id="aSteps"></ul>
+        <div class="a-btns">
+          <button id="aAck">ACK</button>
+          <button id="aSnooze">SNOOZE 10M</button>
+          <button id="aAsk" class="link">ASK RAVEN</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- placeholders -->
+    <section class="view soon" data-view="diag" hidden><h2>DIAG</h2><p>Trouble codes, freeze frame, raw PID browser. Arrives with the Phase 0 adapter work.</p></section>
+    <section class="view soon" data-view="maint" hidden><h2>MAINT</h2><p>Service items, intervals and receipts. Phase 3.</p></section>
+    <section class="view soon" data-view="pretrip" hidden><h2>PRE-TRIP</h2><p>Trip-specific checklist with sensor auto-checks. Phase 4.</p></section>
+    <section class="view soon" data-view="log" hidden><h2>LOG</h2><p>Trips, work mileage and IRS export. Phase 3.</p></section>
+
+    <section class="view sys" data-view="sys" hidden>
+      <h2>SYS</h2>
+      <div class="sys-grid">
+        <div class="sys-card"><div class="lbl">SKIN</div><div class="seg-btns" id="skinBtns"><button data-skin="green">GREEN</button><button data-skin="amber">AMBER</button><button data-skin="ice">ICE</button></div></div>
+        <div class="sys-card"><div class="lbl">NIGHT MODE</div><div class="seg-btns" id="nightBtns"><button data-night="0">OFF</button><button data-night="1">ON</button></div></div>
+        <div class="sys-card"><div class="lbl">SCANLINES</div><div class="seg-btns" id="scanBtns"><button data-scan="0">OFF</button><button data-scan=".22">LOW</button><button data-scan=".4">HIGH</button></div></div>
+        <div class="sys-card"><div class="lbl">AUDIO</div><div class="seg-btns"><button id="testWarn">TEST WARN</button><button id="testDanger">TEST DANGER</button><button id="testMsg" class="link">TEST MSG</button></div></div>
+        <div class="sys-card"><div class="lbl">DATA SOURCE</div><div class="seg-btns"><button class="on">DEMO DRIVE</button><button disabled>OBDLINK CX</button></div><p class="hint">Live adapter hookup joins the dash after the Phase 0 drive test.</p></div>
+        <div class="sys-card"><div class="lbl">BUILD</div><p class="hint mono">dash v0.1 &middot; theme tokens in theme.css</p></div>
+      </div>
+    </section>
+
+    <!-- demo controls (tap the brand) -->
+    <div class="demo-ctl" id="demoCtl" hidden>
+      <div class="lbl">DEMO DRIVE</div>
+      <div class="seg-btns" id="speedBtns"><button data-x="1">1&times;</button><button data-x="4">4&times;</button><button data-x="12">12&times;</button></div>
+      <div class="seg-btns" id="jumpBtns"><button data-jump="0">START</button><button data-jump="climb">CLIMB</button><button data-jump="hot">HOT</button><button data-jump="lowtire">LOW TIRE</button></div>
+      <div class="seg-btns"><button id="netToggle">TOGGLE NET</button></div>
+    </div>
+  </main>
+
+  <footer class="ai" id="ai">
+    <span class="who">RAVEN</span>
+    <span class="msg" id="aiMsg"></span>
+    <span class="badge" id="aiNet">ONLINE</span>
+    <button class="badge btn" id="aiAudio">TAP TO ARM AUDIO</button>
+  </footer>
+  <div class="drawer" id="drawer" hidden>
+    <div class="d-h"><span>RAVEN &middot; LOG</span><button id="drawerClose">CLOSE</button></div>
+    <div class="d-body" id="drawerBody"></div>
+    <div class="d-in"><input id="aiInput" placeholder="AI chat comes online in Phase 2" disabled><button disabled>SEND</button></div>
+  </div>
+
+  <div class="scan" aria-hidden="true"></div>
+</div>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
