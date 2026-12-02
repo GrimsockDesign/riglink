@@ -21,7 +21,7 @@ const DTC = {
   P0441: ["EVAP incorrect purge flow", "info"],
   P0442: ["EVAP small leak detected", "info", "Start with the gas cap seal."],
   P0455: ["EVAP large leak detected", "info", "Start with the gas cap: missing, loose or cross-threaded."],
-  P0456: ["EVAP very small leak detected", "info", "On Rams this is very often a worn gas cap seal. Check and replace the cap before chasing anything else."],
+  P0456: ["EVAP very small leak detected", "info", "Your history: returns in summer heat. Already replaced the gas cap, charcoal canister, tank-top purge solenoid and the intake purge valve (several times). The new purge control valve is the fix that has lasted."],
   P0500: ["Vehicle speed sensor malfunction", "warn"],
   P0507: ["Idle RPM higher than expected", "info"],
   P0521: ["Oil pressure sensor range or performance", "warn", "Verify real oil pressure with a mechanical gauge before trusting the sender."],
