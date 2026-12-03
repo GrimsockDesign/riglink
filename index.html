@@ -202,9 +202,15 @@ function q(cmd,timeout){const p=busy.then(async()=>{log("> "+cmd,"tx");const r=a
 const hexOnly=s=>s.replace(/SEARCHING\.\.\./g,"").replace(/[^0-9A-Fa-f\r\n:]/g,"").toUpperCase();
 function bytesAfter(resp,prefix){const lines=hexOnly(resp).split(/[\r\n]+/);for(const l of lines){const i=l.indexOf(prefix);if(i>-1){const h=l.slice(i+prefix.length);const b=[];for(let k=0;k+1<h.length;k+=2)b.push(parseInt(h.substr(k,2),16));return b;}}return null;}
 function joinMulti(resp){return hexOnly(resp).split(/[\r\n]+/).map(l=>l.trim()).filter(Boolean).map(l=>l.replace(/^[0-9A-F]:/,"")).filter(l=>!(l.length<=3&&!l.includes(":"))).join("");}
-function decodeDtcs(resp,mode){const all=joinMulti(resp);const i=all.indexOf(mode||"43");if(i<0)return [];let h=all.slice(i+2);
-  if(h.length%4===2)h=h.slice(2); // CAN count byte
-  const out=[];for(let k=0;k+3<h.length;k+=4){const w=h.substr(k,4);if(w==="0000")continue;const n=parseInt(w,16);out.push("PCBU"[n>>14]+((n>>12)&3)+w.slice(1));}return out;}
+// Each ECU answers in its own frame (PCM and TCM both reply on this truck), so decode frame by frame.
+function dtcFrames(resp){const lines=hexOnly(resp).split(/[\r\n]+/).map(l=>l.trim()).filter(Boolean);const fr=[];let cur=null;
+  for(const l of lines){if(/^[0-9A-F]{3}$/.test(l)){cur="";fr.push(cur);continue;}const m=l.match(/^([0-9A-F]):(.*)$/);
+    if(m&&cur!==null){fr[fr.length-1]+=m[2];continue;}cur=null;fr.push(l);}return fr;}
+function decodeDtcs(resp,mode){mode=mode||"43";const out=[];
+  for(const f of dtcFrames(resp)){const i=f.indexOf(mode);if(i<0)continue;const h=f.slice(i+2);const n=parseInt(h.substr(0,2),16);
+    for(let k=0;k<n&&2+k*4+4<=h.length;k++){const w=h.substr(2+k*4,4);if(w==="0000")continue;const v=parseInt(w,16);
+      const c="PCBU"[v>>14]+((v>>12)&3)+w.slice(1);if(!out.includes(c))out.push(c);}}
+  return out;}
 
 function info(rows){const el=$("info");el.innerHTML="";for(const [k,v] of rows){const a=document.createElement("span");a.textContent=k;const b=document.createElement("span");b.textContent=v;if(k==="CODES"&&v!=="none")b.className="dtc";el.appendChild(a);el.appendChild(b);}}
 const meta={};

@@ -28,6 +28,7 @@ All dates 2026. Versions match the build label on the SYS screen.
 - DASH screen with the demo drive simulator, 7-segment speed, RPM ladder, gauges and sparklines, tire pressures, local alert rules, chimes, RAVEN footer with local responses, SYS settings and theme tokens.
 
 ## Phase 0 link test, update (Dec 2)
+- Fix: codes are decoded per ECU. The truck's PCM and TCM both answer, and an empty reply from the second one was showing up as fake codes C0300 / C0700.
 - Logging now starts automatically when the adapter connects, so EXPORT LOG is ready after a drive. STOP LOG still pauses it.
 
 ## Phase 0 link test (Dec 2)
