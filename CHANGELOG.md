@@ -2,6 +2,11 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v0.8 (Dec 3)
+- Voice: TALK button on the RAVEN footer for push-to-talk (Chrome speech recognition), and RAVEN reads its answers aloud.
+- SYS > RAVEN VOICE: OFF, TABLET (built-in voice) or RAVEN (your ElevenLabs voice through the Worker, falling back to the tablet voice offline).
+- Worker: new `/speak` route for ElevenLabs text-to-speech; `/health` reports whether the voice is set up.
+
 ## dash v0.7.1 (Dec 3)
 - LOG business purposes are now Host clinic, Marketing event, Networking, Supply run, Other.
 

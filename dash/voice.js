@@ -1,0 +1,60 @@
+// RAVEN voice: push-to-talk (Chrome speech recognition) and spoken replies.
+// Replies use RAVEN's ElevenLabs voice through the Worker when it is set up and online,
+// and fall back to the tablet's built-in voice otherwise.
+
+export function initVoice({ raven, prefs, savePrefs, say, chime, onListen = () => {}, onHeard = () => {} }) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const audio = new Audio(); audio.preload = "auto";
+  let rec = null, listening = false, gotFinal = false, url = null;
+
+  const mode = () => prefs.voice || "tablet"; // off | tablet | raven
+
+  function stopSpeaking() {
+    audio.pause(); try { speechSynthesis.cancel(); } catch {}
+  }
+
+  function tabletVoice(text) {
+    if (!("speechSynthesis" in window)) return;
+    const u = new SpeechSynthesisUtterance(text);
+    const vs = speechSynthesis.getVoices().filter(v => /^en(-|_)/i.test(v.lang));
+    u.voice = vs.find(v => /US/i.test(v.lang) && /male|guy|david|alex/i.test(v.name)) || vs.find(v => /US/i.test(v.lang)) || vs[0] || null;
+    u.rate = 1.05; u.pitch = 0.9;
+    speechSynthesis.speak(u);
+  }
+
+  async function speak(text) {
+    if (prefs.mute || mode() === "off" || !text) { chime("msg"); return; }
+    stopSpeaking();
+    if (mode() === "raven") {
+      try {
+        const blob = await raven.tts(text);
+        if (url) URL.revokeObjectURL(url);
+        url = URL.createObjectURL(blob); audio.src = url; await audio.play(); return;
+      } catch (e) { if (e.message !== "offline") say(`RAVEN voice unavailable (${e.message}). Using the tablet voice.`, "warn", true); }
+    }
+    tabletVoice(text);
+  }
+
+  function listen() {
+    if (!SR) { say("Voice input isn't available in this browser. Use Chrome on the tablet.", "warn"); return; }
+    if (listening) { rec && rec.stop(); return; }
+    stopSpeaking();
+    rec = new SR(); rec.lang = "en-US"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    gotFinal = false;
+    rec.onstart = () => { listening = true; onListen(true); };
+    rec.onresult = e => {
+      let txt = ""; for (const r of e.results) txt += r[0].transcript;
+      onHeard(txt, false);
+      if (e.results[e.results.length - 1].isFinal) { gotFinal = true; onHeard(txt, true); raven.ask(txt); }
+    };
+    rec.onerror = e => {
+      const m = { "not-allowed": "Microphone is blocked. Allow it for this site in Chrome.", "no-speech": "Didn't catch that. Tap and try again.", "network": "Voice input needs a signal." }[e.error];
+      if (m) say(m, "warn", true);
+    };
+    rec.onend = () => { listening = false; onListen(false); };
+    try { rec.start(); } catch { /* already started */ }
+  }
+
+  if ("speechSynthesis" in window) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); }
+  return { listen, speak, stopSpeaking, available: !!SR, isListening: () => listening };
+}

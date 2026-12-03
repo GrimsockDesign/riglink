@@ -5,7 +5,7 @@
 const KEY = "rl-raven-v1";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } };
 
-export function initRaven({ say, chime, online, getContext, onQueue, onThinking = () => {} }) {
+export function initRaven({ say, chime, online, getContext, onQueue, onThinking = () => {}, onAnswer = () => {} }) {
   const cfg = Object.assign({ url: "", token: "", queue: [], convo: [] }, load());
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch {} onQueue(cfg.queue.length); };
   let busy = false;
@@ -38,7 +38,7 @@ export function initRaven({ say, chime, online, getContext, onQueue, onThinking 
     if (!ready()) { say("RAVEN isn't linked yet. Add the Worker URL and device token in SYS > RAVEN LINK."); return; }
     if (!online() || busy) { cfg.queue.push(q); save(); say(busy ? "One moment, still answering the last one. Queued." : `No signal. Queued (${cfg.queue.length}); I'll ask when we're back online.`); return; }
     busy = true; onThinking(true);
-    try { const a = await send(q); onThinking(false); say(a, "raven"); }
+    try { const a = await send(q); onThinking(false); say(a, "raven", true); onAnswer(a); }
     catch (e) { cfg.convo.pop(); cfg.queue.push(q); save(); say(`Couldn't reach RAVEN (${e.name === "AbortError" ? "timed out" : e.message}). Queued to retry.`, "warn"); }
     finally { busy = false; onThinking(false); }
     flush();
@@ -48,15 +48,26 @@ export function initRaven({ say, chime, online, getContext, onQueue, onThinking 
     if (busy || !ready() || !online() || !cfg.queue.length) return;
     const q = cfg.queue.shift(); save();
     busy = true; onThinking(true);
-    try { say("› " + q + " (queued)", "me", true); const a = await send(q); onThinking(false); say(a, "raven"); }
+    try { say("› " + q + " (queued)", "me", true); const a = await send(q); onThinking(false); say(a, "raven", true); onAnswer(a); }
     catch (e) { cfg.convo.pop(); cfg.queue.unshift(q); save(); busy = false; onThinking(false); return; }
     busy = false; flush();
   }
 
   async function test() {
     if (!ready()) return "Add both the Worker URL and the device token first.";
-    try { const j = await call("/health"); return `Linked. Worker is up (${j.model}).`; }
+    try { const j = await call("/health"); return `Linked. Worker is up (${j.model}${j.voice ? ", RAVEN voice ready" : ", no RAVEN voice yet"}).`; }
     catch (e) { return `Not linked: ${e.name === "AbortError" ? "timed out" : e.message}.`; }
+  }
+
+  // RAVEN's voice: MP3 from the Worker's /speak route (ElevenLabs). Throws if not set up or offline.
+  async function tts(text) {
+    if (!ready() || !online()) throw new Error("offline");
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 15000);
+    try {
+      const r = await fetch(base() + "/speak", { method: "POST", signal: ctl.signal, headers: { "Authorization": "Bearer " + cfg.token, "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+      if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || `HTTP ${r.status}`); }
+      return await r.blob();
+    } finally { clearTimeout(to); }
   }
 
   function setConfig(url, token) { cfg.url = (url || "").trim(); if (token !== undefined) cfg.token = (token || "").trim(); save(); }
@@ -64,5 +75,5 @@ export function initRaven({ say, chime, online, getContext, onQueue, onThinking 
 
   onQueue(cfg.queue.length);
   addEventListener("online", flush);
-  return { ask, flush, test, setConfig, forget, ready, getConfig: () => ({ url: cfg.url, hasToken: !!cfg.token }), queued: () => cfg.queue.length };
+  return { ask, flush, test, tts, setConfig, forget, ready, getConfig: () => ({ url: cfg.url, hasToken: !!cfg.token }), queued: () => cfg.queue.length };
 }

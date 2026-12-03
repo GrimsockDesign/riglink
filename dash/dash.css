@@ -126,6 +126,10 @@ button:focus-visible{outline:2px solid var(--rl-link);outline-offset:2px}
 .ai .badge{font-size:11px;letter-spacing:.12em;border:1px solid var(--rl-link);padding:4px 8px;white-space:nowrap}
 .ai .badge.off{color:var(--rl-warn);border:1px dashed var(--rl-warn)}
 .ai .btn{min-height:36px}
+.ai .mic{display:flex;align-items:center;gap:6px;min-height:48px;padding:0 14px;border:1px solid var(--rl-link);color:var(--rl-link);font-size:12px;letter-spacing:.14em}
+.ai.listening .mic{border-color:var(--rl-hack);color:var(--rl-bg);background:var(--rl-hack);box-shadow:0 0 14px var(--rl-hack);animation:micpulse 1s ease-in-out infinite}
+.ai .msg.heard{color:var(--rl-dim)}
+@keyframes micpulse{50%{box-shadow:0 0 2px var(--rl-hack)}}
 @keyframes blink{50%{opacity:0}}
 
 .drawer{position:absolute;left:var(--rl-rail);right:0;bottom:var(--rl-footer);height:360px;z-index:30;background:#020a0b;border-top:1px solid var(--rl-link);color:var(--rl-link);display:flex;flex-direction:column}

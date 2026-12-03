@@ -18,6 +18,18 @@ The key is never in this repo, never in the page, and never on the tablet.
 
 Set a monthly spend limit in the Anthropic Console (Settings → Limits) as a backstop.
 
+## RAVEN's voice (ElevenLabs, optional)
+
+1. In ElevenLabs, create an API key. If it lets you limit permissions, allow text-to-speech only, and set a credit limit.
+2. Open your RAVEN voice in ElevenLabs and copy its **voice ID**.
+3. On the Worker → Settings → Variables and Secrets → Add:
+   - Type **Secret**, name `ELEVENLABS_API_KEY`, value: the key.
+   - Type **Text** (plain), name `ELEVENLABS_VOICE_ID`, value: the voice ID.
+4. Paste the latest `raven-worker.js` into the Worker editor and Deploy (the voice route is new).
+5. On the tablet: SYS → RAVEN LINK → SAVE + TEST should now say "RAVEN voice ready". Then SYS → RAVEN VOICE → **RAVEN**.
+
+Optional: `ELEVENLABS_MODEL` (default `eleven_flash_v2_5`, the low-latency model).
+
 ## Options
 
 Plain (non-secret) variables, if you need them:

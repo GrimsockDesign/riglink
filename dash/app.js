@@ -4,6 +4,7 @@ import { initMaint } from "./maint.js";
 import { initPretrip } from "./pretrip.js";
 import { initLog } from "./log.js";
 import { initRaven } from "./raven.js";
+import { initVoice } from "./voice.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -274,7 +275,15 @@ function ravenContext() {
   ].join("\n");
 }
 const raven = initRaven({ say, chime, online, getContext: ravenContext, onQueue: n => { ravenQ = n; updateNet(); },
+  onAnswer: a => voice.speak(a),
   onThinking: on => { $("#ai").classList.toggle("thinking", on); if (on) { clearInterval(typing); const m = $("#aiMsg"); m.className = "msg analyzing"; m.textContent = "ANALYZING TRUCK DATA"; } } });
+const voice = initVoice({ raven, prefs, savePrefs, say, chime,
+  onListen: on => { $("#ai").classList.toggle("listening", on); if (on) { clearInterval(typing); const m = $("#aiMsg"); m.className = "msg analyzing"; m.textContent = "LISTENING…"; } },
+  onHeard: (t, final) => { const m = $("#aiMsg"); m.className = "msg heard"; m.textContent = (final ? "› " : "") + t; } });
+$("#aiMic").onclick = e => { e.stopPropagation(); armAudio(); voice.listen(); };
+function voiceBtns() { $$("#voiceBtns button").forEach(b => b.classList.toggle("on", b.dataset.voice === (prefs.voice || "tablet"))); }
+$$("#voiceBtns button").forEach(b => b.onclick = () => { prefs.voice = b.dataset.voice; savePrefs(); voiceBtns(); if (prefs.voice !== "off") voice.speak(prefs.voice === "raven" ? "RAVEN voice online." : "Tablet voice online."); });
+voiceBtns();
 $("#aiSend").onclick = () => { const i = $("#aiInput"); raven.ask(i.value); i.value = ""; };
 $("#aiInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#aiSend").click(); });
 { const c = raven.getConfig(); $("#rvUrl").value = c.url; $("#rvToken").placeholder = c.hasToken ? "saved · type to replace" : "paste device token"; }
