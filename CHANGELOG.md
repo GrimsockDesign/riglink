@@ -2,6 +2,11 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v0.9.1 (Dec 3)
+- Start-up greeting on the first tap (browsers block sound before one): "Good morning/afternoon/evening Commander. All systems online and standing by."
+- It checks for real: active alerts, signal, RAVEN link and server, RAVEN voice, trouble codes (live data only) and overdue service. It names up to three problems in place of "all systems online"; any extra go in the log.
+- Footer button now reads TAP TO WAKE RAVEN.
+
 ## dash v0.9 (Dec 3)
 - RAVEN reads alerts aloud after the chime: level, what, the reading and the first action ("Warning. Transmission temperature 224 degrees Fahrenheit. Grab a lower gear…").
 - Offline alerts keep RAVEN's voice: the app records one RAVEN clip per alert and level (12 clips, once) and plays it when there's no signal or the voice is slow (4 s). Tablet voice is the last fallback.

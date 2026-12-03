@@ -298,6 +298,32 @@ function voiceBtns() { $$("#voiceBtns button").forEach(b => b.classList.toggle("
 $$("#voiceBtns button").forEach(b => b.onclick = () => { prefs.voice = b.dataset.voice; savePrefs(); voiceBtns(); if (prefs.voice !== "off") voice.speak(prefs.voice === "raven" ? "RAVEN voice online." : "Tablet voice online."); if (prefs.voice === "raven") setTimeout(() => voice.warmClips(ALERT_CLIPS()), 3000); });
 voiceBtns();
 setTimeout(() => voice.warmClips(ALERT_CLIPS()), 8000);
+/* ---------------- start-up greeting ----------------
+   Browsers only allow sound after the first tap, so RAVEN greets on the first touch.
+   It checks the systems for real and names anything that isn't right (up to three things). */
+async function greet() {
+  const h = new Date().getHours();
+  const hello = `Good ${h >= 4 && h < 12 ? "morning" : h < 17 ? "afternoon" : "evening"} Commander.`;
+  const issues = [];
+  const alerting = Object.entries(GAUGES).filter(([, g]) => g.level).sort((a, b) => b[1].level - a[1].level);
+  for (const [k, g] of alerting) issues.push(`${SPOKEN[k]} ${g.level === 2 ? "danger" : "warning"}, ${lastSample ? lastSample[k].toFixed(g.dec || 0) : "?"}${g.unit}.`);
+  if (tireLevel) issues.push(`Tire pressure ${tireLevel === 2 ? "danger" : "warning"}.`);
+  if (!online()) issues.push("No signal. I'm running offline; local alerts are active.");
+  else if (!raven.ready()) issues.push("My link isn't set up. Add it in SYS.");
+  else { const hz = await raven.health(); if (!hz) issues.push("I can't reach my server. Local alerts are active."); else if ((prefs.voice || "tablet") === "raven" && !hz.voice) issues.push("My voice isn't set up on the server, so I'm using the tablet voice."); }
+  const demo = $("#stObd span").textContent.includes("DEMO");
+  const c = diag.getCodes(); const nCodes = demo ? 0 : c.stored.length + c.pending.length; // demo codes aren't the truck's
+  if (nCodes) issues.push(`${nCodes} trouble code${nCodes > 1 ? "s" : ""} on file.`);
+  const over = maint.getStatus().items.filter(i => i.st === "overdue").length;
+  if (over) issues.push(`${over} service item${over > 1 ? "s" : ""} overdue.`);
+  let msg;
+  if (!issues.length) msg = `${hello} All systems online and standing by.${demo ? " Running on demo data." : ""}`;
+  else msg = `${hello} ${demo ? "Demo data active. " : ""}${issues.slice(0, 3).join(" ")}${issues.length > 3 ? ` Plus ${issues.length - 3} more in the log.` : ""} Standing by.`;
+  say(msg, issues.length ? "warn" : "boot", true); voice.speak(msg);
+  if (issues.length > 3) issues.slice(3).forEach(i => say(i, "warn", true));
+}
+let greeted = false;
+addEventListener("pointerdown", e => { if (greeted) return; greeted = true; if (!e.target.closest?.("#aiMic")) setTimeout(greet, 250); }, true);
 addEventListener("online", () => voice.warmClips(ALERT_CLIPS()));
 $("#aiSend").onclick = () => { const i = $("#aiInput"); raven.ask(i.value); i.value = ""; };
 $("#aiInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#aiSend").click(); });

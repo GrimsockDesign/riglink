@@ -70,10 +70,16 @@ export function initRaven({ say, chime, online, getContext, onQueue, onThinking 
     } finally { clearTimeout(to); }
   }
 
+  // Quick Worker check for the start-up greeting: { ok, voice } or null within 3 s.
+  async function health() {
+    if (!ready() || !online()) return null;
+    try { return await Promise.race([call("/health"), new Promise(r => setTimeout(() => r(null), 3000))]); } catch { return null; }
+  }
+
   function setConfig(url, token) { cfg.url = (url || "").trim(); if (token !== undefined) cfg.token = (token || "").trim(); save(); }
   function forget() { cfg.convo = []; save(); }
 
   onQueue(cfg.queue.length);
   addEventListener("online", flush);
-  return { ask, flush, test, tts, setConfig, forget, ready, getConfig: () => ({ url: cfg.url, hasToken: !!cfg.token }), queued: () => cfg.queue.length };
+  return { ask, flush, test, tts, health, setConfig, forget, ready, getConfig: () => ({ url: cfg.url, hasToken: !!cfg.token }), queued: () => cfg.queue.length };
 }
