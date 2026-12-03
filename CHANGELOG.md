@@ -2,6 +2,10 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v0.7 (Dec 3)
+- Installable app: web app manifest, RIG//LINK icons, full-screen landscape launch.
+- Service worker: the dash opens and reloads with no signal. App files load fresh when online (3.5 s timeout) and fall back to the saved copy offline. RAVEN calls are never cached.
+
 ## dash v0.6.1 (Dec 2)
 - RAVEN is now officially Real-time Advisory Vehicle Engine Network: acronym in the README, the Worker's system prompt, the chat header and SYS.
 - RAVEN theme: pulsing "eye" in the footer badge, boot line on start-up, and an ANALYZING sweep in hot pink while it thinks.

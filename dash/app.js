@@ -314,3 +314,6 @@ setTimeout(() => { if (history.length < 2) say("Demo drive running. Tap RIG//LIN
 requestAnimationFrame(frame);
 async function wake() { try { if ("wakeLock" in navigator && document.visibilityState === "visible") await navigator.wakeLock.request("screen"); } catch {} }
 wake(); document.addEventListener("visibilitychange", wake);
+
+/* ---------------- install as app + offline ---------------- */
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));

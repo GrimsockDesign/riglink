@@ -17,7 +17,7 @@ Web Bluetooth needs an https page (or localhost), Chrome on Android, and Bluetoo
 
 ## Dash app (`dash/`)
 
-The in-truck UI, built screen by screen on a demo drive simulator so it can be tried without the truck. Open `/dash/` on the Pages site (https://grimsockdesign.github.io/riglink/dash/). The layout is a fixed 1280×720 canvas scaled to the window, sized for a landscape 8" tablet. Tap the RIG//LINK logo for demo controls (speed, jump to CLIMB / HOT / LOW TIRE, toggle network).
+The in-truck UI, built screen by screen on a demo drive simulator so it can be tried without the truck. Open `/dash/` on the Pages site (https://grimsockdesign.github.io/riglink/dash/). It installs as an app: in Chrome on the tablet, open the menu (⋮) and choose **Install app** (or **Add to home screen → Install**). It then launches full screen and works offline. The layout is a fixed 1280×720 canvas scaled to the window, sized for a landscape 8" tablet. Tap the RIG//LINK logo for demo controls (speed, jump to CLIMB / HOT / LOW TIRE, toggle network).
 
 | Screen | What it does |
 | --- | --- |
