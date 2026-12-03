@@ -322,8 +322,10 @@ async function greet() {
   say(msg, issues.length ? "warn" : "boot", true); voice.speak(msg);
   if (issues.length > 3) issues.slice(3).forEach(i => say(i, "warn", true));
 }
+// Greet on the first full tap (click), which is what Android counts as permission to play sound;
+// a finger-down alone isn't. unlock() runs inside the tap so the spoken greeting can follow later.
 let greeted = false;
-addEventListener("pointerdown", e => { if (greeted) return; greeted = true; if (!e.target.closest?.("#aiMic")) setTimeout(greet, 250); }, true);
+addEventListener("click", e => { voice.unlock(); if (greeted) return; greeted = true; if (!e.target.closest?.("#aiMic")) setTimeout(greet, 150); }, true);
 addEventListener("online", () => voice.warmClips(ALERT_CLIPS()));
 $("#aiSend").onclick = () => { const i = $("#aiInput"); raven.ask(i.value); i.value = ""; };
 $("#aiInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#aiSend").click(); });

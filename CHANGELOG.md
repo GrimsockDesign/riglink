@@ -2,6 +2,10 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v0.9.2 (Dec 3)
+- RAVEN now reads the start-up greeting aloud on the tablet. The greeting waits for a full tap (Android only allows sound from one), and that tap unlocks RAVEN's audio so the reply can play after the system check.
+- If the tablet still blocks sound, RAVEN says "Tap anywhere to hear RAVEN" and plays it on the next tap.
+
 ## dash v0.9.1 (Dec 3)
 - Start-up greeting on the first tap (browsers block sound before one): "Good morning/afternoon/evening Commander. All systems online and standing by."
 - It checks for real: active alerts, signal, RAVEN link and server, RAVEN voice, trouble codes (live data only) and overdue service. It names up to three problems in place of "all systems online"; any extra go in the log.

@@ -38,15 +38,34 @@ export function initVoice({ raven, prefs, savePrefs, say, chime, onListen = () =
     speechSynthesis.speak(u);
   }
 
+  // Android Chrome only lets a page make sound from inside a tap. unlock() runs inside one:
+  // it plays a silent clip on RAVEN's audio player and an empty line on the tablet voice,
+  // which keeps both allowed to speak later (after the network call for the greeting).
+  let unlocked = false, pending = null;
+  const SILENT = (() => { const n = 800, b = new ArrayBuffer(44 + n), v = new DataView(b), w = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    w(0, "RIFF"); v.setUint32(4, 36 + n, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, "data"); v.setUint32(40, n, true);
+    new Uint8Array(b, 44).fill(128); return URL.createObjectURL(new Blob([b], { type: "audio/wav" })); })();
+  function unlock() {
+    if (pending) { const p = pending; pending = null; p(); return; }
+    if (unlocked) return; unlocked = true;
+    try { audio.src = SILENT; audio.play().catch(() => { unlocked = false; }); } catch {}
+    try { if ("speechSynthesis" in window) { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } } catch {}
+  }
+  // If the browser still blocks sound, hold it and play it on the next tap.
+  function holdForTap(fn) { pending = fn; say("Tap anywhere to hear RAVEN.", "warn", true); }
+
   async function speak(text) {
     if (prefs.mute || mode() === "off" || !text) { chime("msg"); return; }
     stopSpeaking(); text = toSpeech(text);
     if (mode() === "raven") {
-      try {
-        const blob = await raven.tts(text);
-        if (url) URL.revokeObjectURL(url);
-        url = URL.createObjectURL(blob); audio.src = url; await audio.play(); return;
-      } catch (e) { if (e.message !== "offline") say(`RAVEN voice unavailable (${e.message}). Using the tablet voice.`, "warn", true); }
+      let blob;
+      try { blob = await raven.tts(text); }
+      catch (e) { if (e.message !== "offline") say(`RAVEN voice unavailable (${e.message}). Using the tablet voice.`, "warn", true); }
+      if (blob) {
+        try { await playBlob(blob); return; }
+        catch (e) { if (e.name === "NotAllowedError") { holdForTap(() => playBlob(blob).catch(() => tabletVoice(text))); return; } }
+      }
     }
     tabletVoice(text);
   }
@@ -106,5 +125,5 @@ export function initVoice({ raven, prefs, savePrefs, say, chime, onListen = () =
     } finally { warming = false; }
   }
 
-  return { listen, speak, alert, warmClips, stopSpeaking, available: !!SR, isListening: () => listening };
+  return { listen, speak, unlock, alert, warmClips, stopSpeaking, available: !!SR, isListening: () => listening };
 }
