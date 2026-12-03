@@ -2,6 +2,13 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v0.6 (Dec 2)
+- RAVEN goes live: questions from the drawer (tap the footer) and the alert ASK button go to Claude through the RAVEN Worker, with a live truck snapshot (readings, trip, codes, maintenance due, open issues).
+- Offline questions queue on the tablet and send when the signal returns.
+- SYS > RAVEN LINK: Worker URL, device token, SAVE + TEST, NEW CONVERSATION.
+- New `worker/`: Cloudflare Worker that holds the Anthropic key as a secret and checks the device token and origin.
+- The layout no longer re-fits while typing, so the on-screen keyboard doesn't shrink the dash.
+
 ## dash v0.5.2 (Dec 2)
 - Unlit speed segments dimmed for more contrast. New token `--rl-seg-ghost` in theme.css (0.5; lower = fainter).
 

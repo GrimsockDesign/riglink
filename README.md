@@ -28,7 +28,7 @@ The in-truck UI, built screen by screen on a demo drive simulator so it can be t
 | LOG | Current trip card, Work/Personal tagging with business purpose, trip list filters, year summary with editable mileage rate, IRS-style CSV export. Saved trips advance the MAINT odometer. |
 | SYS | Skin (green / amber / ice), night mode, scanlines, audio, data source, build and demo drive controls. |
 
-The RAVEN footer runs on local canned responses for now. The Anthropic-backed version comes in Phase 2.
+Tap the RAVEN footer to open the log and ask questions. Answers come from Claude through the RAVEN Worker (`worker/`), set up in SYS > RAVEN LINK. Local alerts never depend on it.
 
 ### Files
 
@@ -37,20 +37,22 @@ The RAVEN footer runs on local canned responses for now. The Anthropic-backed ve
 - `app.js`: main loop, DASH, alerts, audio, RAVEN footer, view switching.
 - `sim.js`: demo drive simulator.
 - `diag.js`, `maint.js`, `pretrip.js`, `log.js`: one module per screen.
+- `raven.js`: RAVEN chat client and offline queue.
+- `../worker/`: the Cloudflare Worker that holds the Anthropic key. Deploy steps in `worker/README.md`.
 
 Plain ES modules, no build step.
 
 ### Data and privacy
 
-Everything is stored on the device in `localStorage` (`rl-maint-v1`, `rl-pretrip-v1`, `rl-log-v1`). The repo is public, so the truck's real service history is not in it: MAINT shows sample data until a baseline JSON file is imported on the tablet with IMPORT BASELINE. Use EXPORT to back it up.
+Everything is stored on the device in `localStorage` (`rl-maint-v1`, `rl-pretrip-v1`, `rl-log-v1`, `rl-raven-v1`). The repo is public, so the truck's real service history is not in it: MAINT shows sample data until a baseline JSON file is imported on the tablet with IMPORT BASELINE. Use EXPORT to back it up.
 
-API keys (Anthropic, Resend) never go in this repo or the page. In Phase 2 they live as secrets in a Cloudflare Worker that the app calls.
+API keys (Anthropic, Resend) never go in this repo or the page. They live as secrets in the Cloudflare Worker. The tablet stores only the Worker URL and a device token. RAVEN questions send a text snapshot of the truck to Anthropic.
 
 ## Roadmap
 
 - **Phase 0 (next):** drive test with the OBDLink CX. Confirm the link, find transmission temp (Mode 22 from the TCM) and TPMS, and record which codes the ASC delete and shutter delete leave behind for the DIAG baseline.
 - **Phase 1:** swap the simulator for the live adapter in `dash/`.
-- **Phase 2:** Cloudflare Worker proxy, RAVEN on the Anthropic API, AI pre-trip notes, emailed mileage logs via Resend, offline outbox.
+- **Phase 2 (in progress):** RAVEN on the Anthropic API via the Worker (done in v0.6), AI pre-trip notes, emailed mileage logs via Resend.
 
 - **Later:** read the real odometer from the instrument cluster (the engine computer doesn't report it), and track engine hours.
 

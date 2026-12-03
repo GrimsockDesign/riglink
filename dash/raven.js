@@ -1,0 +1,68 @@
+// RAVEN chat: talks to the RIG//LINK Cloudflare Worker (worker/raven-worker.js).
+// The device stores only the Worker URL and its device token, never the Anthropic key.
+// Questions asked with no signal are queued on the device and sent when back online.
+
+const KEY = "rl-raven-v1";
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } };
+
+export function initRaven({ say, chime, online, getContext, onQueue }) {
+  const cfg = Object.assign({ url: "", token: "", queue: [], convo: [] }, load());
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch {} onQueue(cfg.queue.length); };
+  let busy = false;
+
+  const ready = () => !!(cfg.url && cfg.token);
+  const base = () => cfg.url.replace(/\/+$/, "");
+
+  async function call(path, init = {}) {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 45000);
+    try {
+      const r = await fetch(base() + path, { ...init, signal: ctl.signal, headers: { "Authorization": "Bearer " + cfg.token, "Content-Type": "application/json" } });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      return j;
+    } finally { clearTimeout(to); }
+  }
+
+  async function send(q) {
+    cfg.convo.push({ role: "user", content: q });
+    cfg.convo = cfg.convo.slice(-20);
+    const j = await call("/chat", { method: "POST", body: JSON.stringify({ messages: cfg.convo, context: getContext() }) });
+    cfg.convo.push({ role: "assistant", content: j.text });
+    save();
+    return j.text;
+  }
+
+  async function ask(q) {
+    q = (q || "").trim(); if (!q) return;
+    say("› " + q, "me", true);
+    if (!ready()) { say("RAVEN isn't linked yet. Add the Worker URL and device token in SYS > RAVEN LINK."); return; }
+    if (!online() || busy) { cfg.queue.push(q); save(); say(busy ? "One moment, still answering the last one. Queued." : `No signal. Queued (${cfg.queue.length}); I'll ask when we're back online.`); return; }
+    busy = true; say("…", "think", true);
+    try { say(await send(q), "raven"); }
+    catch (e) { cfg.convo.pop(); cfg.queue.push(q); save(); say(`Couldn't reach RAVEN (${e.name === "AbortError" ? "timed out" : e.message}). Queued to retry.`, "warn"); }
+    finally { busy = false; }
+    flush();
+  }
+
+  async function flush() {
+    if (busy || !ready() || !online() || !cfg.queue.length) return;
+    const q = cfg.queue.shift(); save();
+    busy = true;
+    try { say("› " + q + " (queued)", "me", true); say(await send(q), "raven"); }
+    catch (e) { cfg.convo.pop(); cfg.queue.unshift(q); save(); busy = false; return; }
+    busy = false; flush();
+  }
+
+  async function test() {
+    if (!ready()) return "Add both the Worker URL and the device token first.";
+    try { const j = await call("/health"); return `Linked. Worker is up (${j.model}).`; }
+    catch (e) { return `Not linked: ${e.name === "AbortError" ? "timed out" : e.message}.`; }
+  }
+
+  function setConfig(url, token) { cfg.url = (url || "").trim(); if (token !== undefined) cfg.token = (token || "").trim(); save(); }
+  function forget() { cfg.convo = []; save(); }
+
+  onQueue(cfg.queue.length);
+  addEventListener("online", flush);
+  return { ask, flush, test, setConfig, forget, ready, getConfig: () => ({ url: cfg.url, hasToken: !!cfg.token }), queued: () => cfg.queue.length };
+}

@@ -3,6 +3,7 @@ import { initDiag } from "./diag.js";
 import { initMaint } from "./maint.js";
 import { initPretrip } from "./pretrip.js";
 import { initLog } from "./log.js";
+import { initRaven } from "./raven.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -23,9 +24,10 @@ function applyPrefs() {
 /* ---------------- fit 1280x720 stage to window ---------------- */
 const stage = $("#stage");
 // Centre with translate, not grid: a 1280px grid item in a smaller window overflows its track and drifts right/down.
-function fit() { const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight;
+// Skip refits while typing: the on-screen keyboard shrinks the window and would shrink the whole dash.
+function fit() { if (/INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) return; const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight;
   const s = Math.min(vw / 1280, vh / 720); stage.style.transform = `translate(-50%,-50%) scale(${s})`; }
-addEventListener("resize", fit); addEventListener("orientationchange", () => setTimeout(fit, 250));
+addEventListener("resize", fit); addEventListener("focusout", () => setTimeout(fit, 300)); addEventListener("orientationchange", () => setTimeout(fit, 250));
 addEventListener("load", fit); document.fonts?.ready.then(fit); fit();
 
 /* ---------------- 7-segment speed ---------------- */
@@ -174,8 +176,7 @@ $("#aAck").onclick = () => { $("#alert").hidden = true; current = null; };
 $("#aSnooze").onclick = () => { if (current) snoozed[current.k] = Date.now() + 10 * 60 * 1000; $("#alert").hidden = true; say("Snoozed for 10 minutes. Danger still breaks through."); };
 $("#aAsk").onclick = () => {
   const q = current ? `What should I do about ${GAUGES[current.k]?.label || "tire pressure"}?` : "";
-  if (online()) say("RAVEN goes live in Phase 2. Saved your question so the AI can pick it up then.");
-  else { queue.push(q); updateNet(); say(`No signal. Question queued (${queue.length}) for when we're back online.`); }
+  $("#drawer").hidden = false; raven.ask(q);
 };
 
 /* ---------------- audio ---------------- */
@@ -209,18 +210,18 @@ $("#ai").onclick = () => { $("#drawer").hidden = !$("#drawer").hidden; };
 $("#drawerClose").onclick = () => { $("#drawer").hidden = true; };
 
 /* ---------------- net / status ---------------- */
-let netSim = true; const queue = [];
+let netSim = true, ravenQ = 0;
 const online = () => navigator.onLine && netSim;
 function updateNet() {
   const on = online();
   $("#stNet .dot").className = "dot " + (on ? "on" : "off");
-  $("#stNet span").textContent = on ? "NET ONLINE" : `NET OFFLINE${queue.length ? " · " + queue.length + " QUEUED" : ""}`;
-  const b = $("#aiNet"); b.textContent = on ? "ONLINE" : "OFFLINE" + (queue.length ? ` · ${queue.length}` : ""); b.classList.toggle("off", !on);
+  $("#stNet span").textContent = on ? "NET ONLINE" : `NET OFFLINE${ravenQ ? " · " + ravenQ + " QUEUED" : ""}`;
+  const b = $("#aiNet"); b.textContent = on ? (ravenQ ? `ONLINE · ${ravenQ}` : "ONLINE") : "OFFLINE" + (ravenQ ? ` · ${ravenQ}` : ""); b.classList.toggle("off", !on);
 }
 addEventListener("online", updateNet); addEventListener("offline", updateNet);
 $("#netToggle").onclick = () => {
   netSim = !netSim; updateNet();
-  if (online() && queue.length) { say(`Back online. ${queue.length} queued question${queue.length > 1 ? "s" : ""} will go to RAVEN once the AI is wired up (Phase 2).`); queue.length = 0; updateNet(); }
+  if (online() && ravenQ) { say(`Back online. Sending ${ravenQ} queued question${ravenQ > 1 ? "s" : ""} to RAVEN.`); raven.flush(); }
   else if (!online()) say("Signal lost. Still tracking, logging and alerting locally.");
 };
 function setStatus() {
@@ -257,6 +258,32 @@ const tripLog = initLog({ root: $(".view.log"), maint, say, chime,
   getTrip: () => ({ miles: tripMi, startedAt: tripStart, peakTrans: tripPeak, alerts: tripAlerts }),
   resetTrip: () => { tripMi = 0; tripStart = Date.now(); tripPeak = 0; tripAlerts = 0; } });
 const pretrip = initPretrip({ root: $(".view.pretrip"), getSample: () => lastSample, maint, diag, say, chime });
+function ravenContext() {
+  const s = lastSample || {}; const c = diag.getCodes(); const m = maint.getStatus(); const r = n => (n == null ? "?" : Math.round(n));
+  const due = m.items.filter(i => i.st !== "ok").map(i => `${i.name}: ${i.st}${i.left != null ? ` (${Math.round(i.left)} mi)` : ""}`);
+  return [
+    `DATA SOURCE: ${$("#stObd span").textContent.includes("DEMO") ? "DEMO (simulated drive, not the real truck)" : "LIVE OBD"}`,
+    `Time: ${new Date().toLocaleString()}`,
+    `Speed ${r(s.spd)} mph, RPM ${r(s.rpm)}, gear ${s.gear ?? "?"}, load ${r(s.load)}%`,
+    `Trans ${r(s.trans)}°F (warn 220, danger 240), coolant ${r(s.cool)}°F, oil ${r(s.oil)}°F, intake ${r(s.iat)}°F`,
+    `Battery ${s.volts?.toFixed ? s.volts.toFixed(1) : "?"} V, fuel ${r(s.fuel)}%, tires ${(s.tires || []).map(r).join("/")} psi (LF/RF/LR/RR)`,
+    `Trip: ${tripMi.toFixed(1)} mi, peak trans ${r(tripPeak)}°F, ${tripAlerts} alerts. Odometer ~${Math.round(maint.getOdo() + tripMi)}`,
+    `Codes: stored ${c.stored.join(", ") || "none"}; pending ${c.pending.join(", ") || "none"}; MIL ${c.mil ? "on" : "off"}`,
+    `Maintenance${m.sample ? " (SAMPLE data, baseline not imported)" : ""}: ${due.join("; ") || "nothing due"}`,
+    `Open issues: ${(m.issues || []).map(i => i.item || i).join("; ") || "none"}`,
+  ].join("\n");
+}
+const raven = initRaven({ say, chime, online, getContext: ravenContext, onQueue: n => { ravenQ = n; updateNet(); } });
+$("#aiSend").onclick = () => { const i = $("#aiInput"); raven.ask(i.value); i.value = ""; };
+$("#aiInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#aiSend").click(); });
+{ const c = raven.getConfig(); $("#rvUrl").value = c.url; $("#rvToken").placeholder = c.hasToken ? "saved · type to replace" : "paste device token"; }
+$("#rvSave").onclick = async () => {
+  const t = $("#rvToken").value.trim(); const c = raven.getConfig();
+  raven.setConfig($("#rvUrl").value, t || (c.hasToken ? undefined : ""));
+  $("#rvToken").value = ""; $("#rvToken").placeholder = raven.getConfig().hasToken ? "saved · type to replace" : "paste device token";
+  $("#rvStatus").textContent = "Testing…"; $("#rvStatus").textContent = await raven.test(); raven.flush();
+};
+$("#rvForget").onclick = () => { raven.forget(); $("#rvStatus").textContent = "Conversation cleared. RAVEN starts fresh."; };
 const ODO0 = 148213;
 function frame(now) {
   const dt = Math.min(.25, (now - last) / 1000); last = now; acc += dt;

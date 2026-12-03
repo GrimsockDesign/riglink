@@ -130,7 +130,7 @@ button:focus-visible{outline:2px solid var(--rl-link);outline-offset:2px}
 .d-body .warn{color:var(--rl-warn)} .d-body .danger{color:var(--rl-danger)}
 .d-in{display:flex;gap:8px;padding:8px 14px;border-top:1px solid color-mix(in srgb,var(--rl-link) 30%,transparent)}
 .d-in input{flex:1;height:48px;background:#000;border:1px solid color-mix(in srgb,var(--rl-link) 40%,transparent);color:var(--rl-link);font:inherit;padding:0 10px}
-.d-in button{border:1px solid var(--rl-link);padding:0 16px;opacity:.4}
+.d-in button{border:1px solid var(--rl-link);padding:0 16px}
 
 /* other views */
 .soon{display:flex;flex-direction:column;gap:10px;justify-content:center;align-items:center;border:1px dashed var(--rl-line);color:var(--rl-dim);text-align:center}
@@ -364,3 +364,7 @@ button:focus-visible{outline:2px solid var(--rl-link);outline-offset:2px}
 .ls-rate{display:flex;align-items:center;gap:10px}
 .ls-rate input{width:90px;height:40px;background:#000;border:1px solid var(--rl-line-hot);color:var(--rl-primary);font:inherit;font-size:16px;padding:0 8px}
 .ls-ded{font-size:13px;color:var(--rl-dim)}
+
+/* ================= RAVEN chat ================= */
+.d-body .me{color:var(--rl-dim)} .d-body .raven{color:var(--rl-link)} .d-body .think{color:var(--rl-dim);opacity:.6}
+.sys-card.rv{grid-column:span 2} .sys-card.rv .seg-btns button{flex:1}
