@@ -9,10 +9,6 @@
 // Optional plain variables:
 //   ALLOWED_ORIGINS    comma-separated, default https://grimsockdesign.github.io
 //   MODEL              default claude-opus-5-5
-// Optional, for RAVEN's spoken voice (POST /speak):
-//   ELEVENLABS_API_KEY  secret; an ElevenLabs key limited to text-to-speech is enough
-//   ELEVENLABS_VOICE_ID plain variable; the RAVEN voice's ID from ElevenLabs
-//   ELEVENLABS_MODEL    default eleven_flash_v2_5 (fast, low latency)
 //
 // Written as a single file with plain fetch (no npm SDK) so it can be pasted
 // straight into the Cloudflare dashboard editor with no build step.
@@ -23,9 +19,9 @@ const MAX_TURNS = 24;
 const MAX_CHARS = 4000;
 const MAX_CONTEXT = 12000;
 
-const SYSTEM = `You are RAVEN (Real-time Advisory Vehicle Engine Network), the voice of RIG//LINK, a dash-mounted tablet in Kris's work truck (a heavily modified 2016 Ram 1500 4x4, 5.7 Hemi, 8-speed, 37" tires, 3.21 gears).
+const SYSTEM = `You are RAVEN (Real-time Advisory Vehicle Engine Network), the voice of RIG//LINK, a dash-mounted tablet in Kris's TimberRaven Critical Response work truck (a heavily modified 2016 Ram 1500 4x4, 5.7 Hemi, 8-speed, 37" tires, 3.21 gears).
 
-Kris often reads you at a glance while driving. Lead with the answer in one or two short, plain sentences. Add detail only when asked, or when safety needs it. No markdown, no lists unless asked: your reply shows on a one-line ticker and a small log.
+Kris often reads you at a glance while driving. Lead with the answer in one or two short, plain sentences. Refrain from adding addition information. Add detail only when asked, or when safety needs it. No markdown, no lists unless asked: your reply shows on a one-line ticker and a small log.
 
 The app already runs its own alerts locally (trans temp, coolant, voltage, fuel, tires). Support those alerts; don't contradict a danger alert. If something sounds unsafe to keep driving on, say so first.
 
@@ -53,8 +49,7 @@ export default {
     if (!env.ANTHROPIC_API_KEY) return json({ error: "ANTHROPIC_API_KEY secret is not set on the Worker" }, 500);
 
     const path = new URL(req.url).pathname;
-    if (req.method === "GET" && path === "/health") return json({ ok: true, model: env.MODEL || DEFAULT_MODEL, voice: !!(env.ELEVENLABS_API_KEY && env.ELEVENLABS_VOICE_ID) });
-    if (req.method === "POST" && path === "/speak") return speak(req, env, cors, json);
+    if (req.method === "GET" && path === "/health") return json({ ok: true, model: env.MODEL || DEFAULT_MODEL });
     if (req.method !== "POST" || path !== "/chat") return json({ error: "not found" }, 404);
 
     let body;
@@ -111,23 +106,4 @@ async function sameSecret(a, b) {
   let diff = 0;
   for (let i = 0; i < u.length; i++) diff |= u[i] ^ v[i];
   return diff === 0;
-}
-
-// Text to speech with the RAVEN voice on ElevenLabs. Returns MP3 audio.
-async function speak(req, env, cors, json) {
-  if (!env.ELEVENLABS_API_KEY || !env.ELEVENLABS_VOICE_ID) return json({ error: "voice not set up on the Worker" }, 501);
-  let body; try { body = await req.json(); } catch { return json({ error: "bad json" }, 400); }
-  const text = typeof body.text === "string" ? body.text.trim().slice(0, 800) : "";
-  if (!text) return json({ error: "no text" }, 400);
-  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(env.ELEVENLABS_VOICE_ID)}?output_format=mp3_44100_128`, {
-    method: "POST",
-    headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", "accept": "audio/mpeg" },
-    body: JSON.stringify({ text, model_id: env.ELEVENLABS_MODEL || "eleven_flash_v2_5" }),
-  });
-  if (!res.ok) {
-    let msg = `ElevenLabs returned ${res.status}`;
-    try { const j = await res.json(); msg = j?.detail?.message || j?.detail || msg; } catch {}
-    return json({ error: typeof msg === "string" ? msg : JSON.stringify(msg) }, 502);
-  }
-  return new Response(res.body, { headers: { ...cors, "Content-Type": "audio/mpeg", "Cache-Control": "no-store" } });
 }
