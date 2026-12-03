@@ -326,7 +326,7 @@ async function probeTcm(){
 /* ---------- TCM watch: read the IDs the probe found, every few seconds, alongside the normal gauges ----------
    Each answered ID is stored in the drive samples as "T<ID>" (raw hex), so a drive from cold shows which one
    climbs like a transmission temperature. Read-only Mode 22, same as the probe. */
-const TCM_FOUND=["1018","1019","101A","101B","101D","101E","101F","1024","1025","1026","1027","1028","1029","102A","102B","102D","102E","102F","1032","1037","1038","1039","2102","2103","2105","2106","210D","2112","2114","211B","211C","211D","211E","211F","2120","2121","2122","2123","2124","2125","2126","2127","2128","2129","212A","212B","212C","212D","212E","212F","2130","2131","213B","213C"];
+const TCM_FOUND=["1018","1019","101A","101B","101D","101E","101F","1024","1025","1026","1027","1028","1029","102A","102B","102D","102E","102F","1032","1037","1038","1039","2102","2103","2105","2106","210D","2112","2114","211B","211C","211D","211E","211F","2120","2121","2122","2123","2124","2125","2126","2127","2128","2129","212A","212B","212C","212D","212E","212F","2130","2131","213B","213C","2B1B","2B1C","2B1D","2B1E"];
 let watching=false,watchDids=[],watchIdx=0;
 function watchList(){const set=new Set(TCM_FOUND);for(const r of probes)for(const [k,v] of Object.entries(r.hits||{}))if(v.length<=8)set.add(k);return [...set].sort();}
 async function watchStep(){
