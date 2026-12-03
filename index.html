@@ -69,6 +69,7 @@ input.cmd{flex:1;min-width:160px}
   <button id="bExport" class="alt" disabled>EXPORT LOG</button>
   <button id="bDtc" disabled>READ CODES</button>
   <button id="bProbe" disabled>PROBE TCM</button>
+  <button id="bWatch" disabled>WATCH TCM</button>
   <button id="bDisc" disabled>DISCONNECT</button>
 </div>
 
@@ -188,7 +189,7 @@ class SimElm{
     if(c==="0160")return "NO DATA";
     if(c==="0902")return "014\r0:490201314335\r1:52523754543947\r2:53313233343536";
     if(c==="03")return "4300";
-    if(/^22[0-9A-F]{4}$/.test(c)){const did=c.slice(2);if(did==="1008")return "7E9 05 62 10 08 "+this.hex(Math.round(60+(Date.now()-this.t0)/60000+40))+" 00";if(did==="2012")return "7E9 04 62 20 12 03";return "7E9 03 7F 22 31";}
+    if(/^22[0-9A-F]{4}$/.test(c)){const did=c.slice(2);if(did==="1018")return "7E9 05 62 10 18 "+this.hex(Math.round(60+(Date.now()-this.t0)/60000+40))+" 00";if(did==="2012")return "7E9 04 62 20 12 03";return "7E9 03 7F 22 31";}
     const m=c.match(/^01([0-9A-F]{2})$/);if(m){const p=m[1];
       const map={"0C":this.hex(Math.round(rpm*4),4),"0D":this.hex(Math.round(spd/0.621371)),"05":this.hex(Math.round(cool+40)),"0F":this.hex(Math.round(25+40)),
         "04":this.hex(Math.round((20+spd/2)*2.55)),"11":this.hex(Math.round((15+spd/3)*2.55)),"42":this.hex(Math.round(volts*1000),4),"2F":this.hex(Math.round(62*2.55)),
@@ -248,6 +249,7 @@ async function pollLoop(){polling=true;
     const list=ORDER.filter(p=>supported.has(p)&&(PIDS[p].fast||loopN%6===1));
     for(const p of list){if(!polling)break;try{const r=await q("01"+p);const b=bytesAfter(r,"41"+p);if(b&&b.length){const v=PIDS[p].f(b);live[p]=v;showVal(p,v);}}catch(e){log("Poll error: "+e.message,"er");polling=false;}}
     const now=Date.now();if(live["0D"]!=null){if(lastSpdT)obdMiles+=live["0D"]*((now-lastSpdT)/3600000);lastSpdT=now;$("obdMi").textContent=obdMiles.toFixed(2);}
+    if(watching)await watchStep();
     if(recording)snapshot();
     await new Promise(r=>setTimeout(r,50));}
 }
@@ -321,10 +323,28 @@ async function probeTcm(){
   if(was&&elm)pollLoop();
 }
 
+/* ---------- TCM watch: read the IDs the probe found, every few seconds, alongside the normal gauges ----------
+   Each answered ID is stored in the drive samples as "T<ID>" (raw hex), so a drive from cold shows which one
+   climbs like a transmission temperature. Read-only Mode 22, same as the probe. */
+const TCM_FOUND=["1018","1019","101A","101B","101D","101E","101F","1024","1025","1026","1027","1028","1029","102A","102B","102D","102E","102F","1032","1037","1038","1039","2102","2103","2105","2106","210D","2112","2114","211B","211C","211D","211E","211F","2120","2121","2122","2123","2124","2125","2126","2127","2128","2129","212A","212B","212C","212D","212E","212F","2130","2131","213B","213C"];
+let watching=false,watchDids=[],watchIdx=0;
+function watchList(){const set=new Set(TCM_FOUND);for(const r of probes)for(const [k,v] of Object.entries(r.hits||{}))if(v.length<=8)set.add(k);return [...set].sort();}
+async function watchStep(){
+  try{await q("ATSH7E1");
+    for(let i=0;i<10&&watching;i++){const did=watchDids[watchIdx++%watchDids.length];const r=await q("22"+did,800);
+      const h=hexOnly(r).replace(/[\r\n]/g,"");const j=h.indexOf("62"+did);if(j>-1)live["T"+did]=h.slice(j+6,j+14);}
+  }catch(e){log("Watch error: "+e.message,"er");}
+  try{await q("ATSH7DF");}catch(e){}
+  if(watchIdx%watchDids.length<10)setDot("dObd","on","OBD: LIVE + TCM WATCH · "+watchDids.length+" IDs","sObd");
+}
+$("bWatch").onclick=()=>{watching=!watching;if(watching){watchDids=watchList();watchIdx=0;if(!recording)$("bRec").click();
+    $("bWatch").textContent="STOP WATCH";log("Watching "+watchDids.length+" TCM IDs alongside the gauges. Drive from cold if you can, then EXPORT LOG.");}
+  else{$("bWatch").textContent="WATCH TCM";setDot("dObd","on","OBD: LIVE · "+(elm?elm.name:""),"sObd");log("TCM watch stopped.");persist();}};
+
 /* ---------- UI wiring ---------- */
-function onConnected(){["bRec","bDtc","bDisc","bSend","bProbe"].forEach(i=>$(i).disabled=false);$("bConnect").disabled=true;$("bDemo").disabled=true;
+function onConnected(){["bRec","bDtc","bDisc","bSend","bProbe","bWatch"].forEach(i=>$(i).disabled=false);$("bConnect").disabled=true;$("bDemo").disabled=true;
   if(!recording)$("bRec").click();log("Logging started automatically. Tap STOP LOG to pause.");}
-function onDisconnected(){polling=false;elm=null;setDot("dObd","err","OBD: DISCONNECTED","sObd");["bDtc","bDisc","bSend","bProbe"].forEach(i=>$(i).disabled=true);$("bConnect").disabled=false;$("bDemo").disabled=false;}
+function onDisconnected(){polling=false;elm=null;setDot("dObd","err","OBD: DISCONNECTED","sObd");["bDtc","bDisc","bSend","bProbe","bWatch"].forEach(i=>$(i).disabled=true);watching=false;$("bWatch").textContent="WATCH TCM";$("bConnect").disabled=false;$("bDemo").disabled=false;}
 async function start(transport){
   try{elm=transport;await elm.connect();onConnected();startGps();keepAwake();await init();pollLoop();}
   catch(e){log("Connect failed: "+e.message,"er");setDot("dObd","err","OBD: "+(e.name==="NotFoundError"?"NO DEVICE PICKED":"ERROR"),"sObd");elm=null;}
