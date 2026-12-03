@@ -1,7 +1,7 @@
 // RIG//LINK service worker: lets the dash install as an app and open with no signal.
 // App files: try the network first (so updates arrive), fall back to the cache when offline or slow.
 // Fonts: cache first. RAVEN Worker calls and anything else cross-origin: not touched.
-const VERSION = "rl-v0.8.1";
+const VERSION = "rl-v0.9";
 const SHELL = ["./", "index.html", "theme.css", "dash.css", "app.js", "sim.js", "diag.js", "maint.js", "pretrip.js", "log.js", "raven.js", "voice.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-192.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png"];
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];

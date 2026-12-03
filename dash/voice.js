@@ -11,6 +11,10 @@ export function toSpeech(t) {
     .replace(/°\s*F\b/g, " degrees Fahrenheit")
     .replace(/°/g, " degrees")
     .replace(/\bmph\b/gi, "miles per hour")
+    .replace(/(\d)\s*V\b/g, "$1 volts")
+    .replace(/(\d)\s*%/g, "$1 percent")
+    .replace(/\bPSI\b/gi, "P S I")
+    .replace(/Tow\/Haul/gi, "Tow Haul")
     .replace(/\s{2,}/g, " ");
 }
 
@@ -68,5 +72,39 @@ export function initVoice({ raven, prefs, savePrefs, say, chime, onListen = () =
   }
 
   if ("speechSynthesis" in window) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); }
-  return { listen, speak, stopSpeaking, available: !!SR, isListening: () => listening };
+  // ---- Alerts ----
+  // Online with the RAVEN voice: speak the full alert (with the number) through ElevenLabs.
+  // Offline, slow or failed: play a RAVEN clip saved earlier for that alert (no number), else the tablet voice.
+  const CLIPS = "rl-voice";
+  const clipUrl = t => new URL("voice-clip/" + encodeURIComponent(t), location.href).href;
+  async function playBlob(blob) { if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(blob); audio.src = url; await audio.play(); }
+  async function cachedClip(t) { try { const c = await caches.open(CLIPS); const r = await c.match(clipUrl(t)); return r ? await r.blob() : null; } catch { return null; } }
+
+  async function alert(full, clip) {
+    if (prefs.mute || mode() === "off") return;
+    stopSpeaking();
+    const spoken = toSpeech(full);
+    if (mode() === "raven") {
+      try { await playBlob(await raven.tts(spoken, 4000)); return; } catch {}
+      const b = await cachedClip(toSpeech(clip)); if (b) { try { await playBlob(b); return; } catch {} }
+    }
+    tabletVoice(spoken);
+  }
+
+  // Record RAVEN clips for every alert once, so alerts keep RAVEN's voice with no signal.
+  let warming = false;
+  async function warmClips(phrases) {
+    if (warming || mode() !== "raven" || !raven.ready() || !navigator.onLine) return;
+    warming = true;
+    try {
+      const c = await caches.open(CLIPS); let made = 0;
+      for (const p of phrases) {
+        const t = toSpeech(p); if (await c.match(clipUrl(t))) continue;
+        try { const b = await raven.tts(t); await c.put(clipUrl(t), new Response(b, { headers: { "Content-Type": "audio/mpeg" } })); made++; } catch { break; }
+      }
+      return made;
+    } finally { warming = false; }
+  }
+
+  return { listen, speak, alert, warmClips, stopSpeaking, available: !!SR, isListening: () => listening };
 }

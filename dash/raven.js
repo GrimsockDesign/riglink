@@ -60,9 +60,9 @@ export function initRaven({ say, chime, online, getContext, onQueue, onThinking 
   }
 
   // RAVEN's voice: MP3 from the Worker's /speak route (ElevenLabs). Throws if not set up or offline.
-  async function tts(text) {
+  async function tts(text, ms = 15000) {
     if (!ready() || !online()) throw new Error("offline");
-    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 15000);
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), ms);
     try {
       const r = await fetch(base() + "/speak", { method: "POST", signal: ctl.signal, headers: { "Authorization": "Bearer " + cfg.token, "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
       if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || `HTTP ${r.status}`); }

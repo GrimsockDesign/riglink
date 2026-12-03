@@ -134,6 +134,18 @@ function updateGauge(k, v, simT) {
 /* ---------------- tires ---------------- */
 const TIRE_BASE = 40; let tireLevel = 0;
 const TIRE_NAMES = ["LEFT-FRONT", "RIGHT-FRONT", "LEFT-REAR", "RIGHT-REAR"];
+// What RAVEN says for an alert: full (with the reading) and clip (no number, saved for offline).
+const SPOKEN = { trans: "Transmission temperature", cool: "Coolant temperature", volts: "Battery voltage", fuel: "Fuel", iat: "Intake air temperature", oil: "Oil temperature", tires: "Tire pressure" };
+const LOWISH = { volts: 1, fuel: 1, tires: 1 };
+function alertSpeech(k, lv, v, extra) {
+  const g = GAUGES[k]; const head = lv === 2 ? "Danger." : "Warning.";
+  const state = LOWISH[k] ? (lv === 2 ? "critically low" : "low") : (lv === 2 ? "critical" : "high");
+  const act = ACTIONS[k][lv - 1][0];
+  const what = k === "tires" ? `${(extra || "").toLowerCase().replace("-", " ")} tire` : SPOKEN[k];
+  const val = g ? `${v.toFixed(g.dec || 0)}${g.unit}` : `${Math.round(v)} PSI`;
+  return { full: `${head} ${what} ${val}. ${act}`, clip: `${head} ${SPOKEN[k]} ${state}. ${act}` };
+}
+const ALERT_CLIPS = () => Object.keys(ACTIONS).flatMap(k => [1, 2].map(lv => alertSpeech(k, lv, 0, "").clip));
 function updateTires(t) {
   let worst = -1, worstV = 99;
   $$(".tp").forEach((el, i) => { el.textContent = Math.round(t[i]); const low = t[i] < TIRE_BASE * 0.9; el.classList.toggle("low", low); if (low && t[i] < worstV) { worst = i; worstV = t[i]; } });
@@ -172,6 +184,7 @@ function raise(k, lv, v, extra) {
   $("#aSteps").innerHTML = ""; for (const s of ACTIONS[k][lv - 1]) { const li = document.createElement("li"); li.textContent = s; $("#aSteps").appendChild(li); }
   chime(lv === 2 ? "danger" : "warn");
   say(`${label} ${lv === 2 ? "DANGER" : "warning"}: ${valTxt}. ${ACTIONS[k][lv - 1][0]}`, lv === 2 ? "danger" : "warn", true);
+  const sp = alertSpeech(k, lv, v, extra); setTimeout(() => voice.alert(sp.full, sp.clip), lv === 2 ? 900 : 600);
 }
 $("#aAck").onclick = () => { $("#alert").hidden = true; current = null; };
 $("#aSnooze").onclick = () => { if (current) snoozed[current.k] = Date.now() + 10 * 60 * 1000; $("#alert").hidden = true; say("Snoozed for 10 minutes. Danger still breaks through."); };
@@ -240,8 +253,8 @@ $$(".rail button").forEach(b => b.onclick = () => {
 $$("#skinBtns button").forEach(b => b.onclick = () => { prefs.skin = b.dataset.skin; savePrefs(); applyPrefs(); });
 $$("#nightBtns button").forEach(b => b.onclick = () => { prefs.night = b.dataset.night; savePrefs(); applyPrefs(); });
 $$("#scanBtns button").forEach(b => b.onclick = () => { prefs.scan = b.dataset.scan; savePrefs(); applyPrefs(); });
-$("#testWarn").onclick = () => { armAudio(); chime("warn"); };
-$("#testDanger").onclick = () => { armAudio(); chime("danger"); };
+$("#testWarn").onclick = () => { armAudio(); chime("warn"); const sp = alertSpeech("trans", 1, 224); setTimeout(() => voice.alert(sp.full, sp.clip), 600); };
+$("#testDanger").onclick = () => { armAudio(); chime("danger"); const sp = alertSpeech("trans", 2, 243); setTimeout(() => voice.alert(sp.full, sp.clip), 900); };
 $("#testMsg").onclick = () => { armAudio(); say("Test message. This is how RAVEN sounds."); };
 
 /* ---------------- demo controls ---------------- */
@@ -282,8 +295,10 @@ const voice = initVoice({ raven, prefs, savePrefs, say, chime,
   onHeard: (t, final) => { const m = $("#aiMsg"); m.className = "msg heard"; m.textContent = (final ? "› " : "") + t; } });
 $("#aiMic").onclick = e => { e.stopPropagation(); armAudio(); voice.listen(); };
 function voiceBtns() { $$("#voiceBtns button").forEach(b => b.classList.toggle("on", b.dataset.voice === (prefs.voice || "tablet"))); }
-$$("#voiceBtns button").forEach(b => b.onclick = () => { prefs.voice = b.dataset.voice; savePrefs(); voiceBtns(); if (prefs.voice !== "off") voice.speak(prefs.voice === "raven" ? "RAVEN voice online." : "Tablet voice online."); });
+$$("#voiceBtns button").forEach(b => b.onclick = () => { prefs.voice = b.dataset.voice; savePrefs(); voiceBtns(); if (prefs.voice !== "off") voice.speak(prefs.voice === "raven" ? "RAVEN voice online." : "Tablet voice online."); if (prefs.voice === "raven") setTimeout(() => voice.warmClips(ALERT_CLIPS()), 3000); });
 voiceBtns();
+setTimeout(() => voice.warmClips(ALERT_CLIPS()), 8000);
+addEventListener("online", () => voice.warmClips(ALERT_CLIPS()));
 $("#aiSend").onclick = () => { const i = $("#aiInput"); raven.ask(i.value); i.value = ""; };
 $("#aiInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#aiSend").click(); });
 { const c = raven.getConfig(); $("#rvUrl").value = c.url; $("#rvToken").placeholder = c.hasToken ? "saved · type to replace" : "paste device token"; }

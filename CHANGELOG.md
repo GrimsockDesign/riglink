@@ -2,6 +2,12 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v0.9 (Dec 3)
+- RAVEN reads alerts aloud after the chime: level, what, the reading and the first action ("Warning. Transmission temperature 224 degrees Fahrenheit. Grab a lower gear…").
+- Offline alerts keep RAVEN's voice: the app records one RAVEN clip per alert and level (12 clips, once) and plays it when there's no signal or the voice is slow (4 s). Tablet voice is the last fallback.
+- SYS TEST WARN / TEST DANGER now also speak a sample alert.
+- Spoken forms: volts, percent, P S I, Tow Haul.
+
 ## dash v0.8.1 (Dec 3)
 - RAVEN pronunciation: "°" is read as "degrees", "°F" as "degrees Fahrenheit", "mph" as "miles per hour". The screen keeps the short forms.
 - Worker: RAVEN always uses Fahrenheit and writes speeds in mph.
