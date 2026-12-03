@@ -28,6 +28,7 @@ All dates 2026. Versions match the build label on the SYS screen.
 - DASH screen with the demo drive simulator, 7-segment speed, RPM ladder, gauges and sparklines, tire pressures, local alert rules, chimes, RAVEN footer with local responses, SYS settings and theme tokens.
 
 ## Phase 0 link test, update (Dec 2)
+- PROBE TCM button: read-only Mode 22 sweep of the transmission module (7E1 → 7E9, IDs 1000–2FFF). Answered IDs are saved with coolant/intake/run time and included in the export, to find trans temp by comparing a cold and a warm run.
 - Fix: codes are decoded per ECU. The truck's PCM and TCM both answer, and an empty reply from the second one was showing up as fake codes C0300 / C0700.
 - Logging now starts automatically when the adapter connects, so EXPORT LOG is ready after a drive. STOP LOG still pauses it.
 

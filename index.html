@@ -68,6 +68,7 @@ input.cmd{flex:1;min-width:160px}
   <button id="bRec" class="rec" disabled>START LOG</button>
   <button id="bExport" class="alt" disabled>EXPORT LOG</button>
   <button id="bDtc" disabled>READ CODES</button>
+  <button id="bProbe" disabled>PROBE TCM</button>
   <button id="bDisc" disabled>DISCONNECT</button>
 </div>
 
@@ -187,6 +188,7 @@ class SimElm{
     if(c==="0160")return "NO DATA";
     if(c==="0902")return "014\r0:490201314335\r1:52523754543947\r2:53313233343536";
     if(c==="03")return "4300";
+    if(/^22[0-9A-F]{4}$/.test(c)){const did=c.slice(2);if(did==="1008")return "7E9 05 62 10 08 "+this.hex(Math.round(60+(Date.now()-this.t0)/60000+40))+" 00";if(did==="2012")return "7E9 04 62 20 12 03";return "7E9 03 7F 22 31";}
     const m=c.match(/^01([0-9A-F]{2})$/);if(m){const p=m[1];
       const map={"0C":this.hex(Math.round(rpm*4),4),"0D":this.hex(Math.round(spd/0.621371)),"05":this.hex(Math.round(cool+40)),"0F":this.hex(Math.round(25+40)),
         "04":this.hex(Math.round((20+spd/2)*2.55)),"11":this.hex(Math.round((15+spd/3)*2.55)),"42":this.hex(Math.round(volts*1000),4),"2F":this.hex(Math.round(62*2.55)),
@@ -273,20 +275,56 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 let db=null;
 function openDb(){return new Promise(res=>{try{const r=indexedDB.open("riglink-p0",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>{db=r.result;res(db);};r.onerror=()=>res(null);}catch(e){res(null);}});}
 function persist(){if(!db)return;try{const tx=db.transaction("kv","readwrite");tx.objectStore("kv").put(buildExport(),"current");}catch(e){}}
-async function restore(){await openDb();if(!db)return;try{const tx=db.transaction("kv","readonly");const r=tx.objectStore("kv").get("current");r.onsuccess=()=>{const d=r.result;if(d&&d.samples&&d.samples.length){samples=d.samples;Object.assign(meta,d.meta||{});obdMiles=d.obdMiles||0;gpsMiles=d.gpsMiles||0;
+async function restore(){await openDb();if(!db)return;try{const tx=db.transaction("kv","readonly");const r=tx.objectStore("kv").get("current");r.onsuccess=()=>{const d=r.result;if(d&&d.samples&&d.samples.length){samples=d.samples;probes=d.probes||[];Object.assign(meta,d.meta||{});obdMiles=d.obdMiles||0;gpsMiles=d.gpsMiles||0;
   $("nSamp").textContent=samples.length;$("obdMi").textContent=obdMiles.toFixed(2);$("gpsMi").textContent=gpsMiles.toFixed(2);$("odoStart").value=d.odoStart||"";$("odoEnd").value=d.odoEnd||"";
   $("bExport").disabled=false;log("Restored "+samples.length+" samples from the last session. Export them before starting a new log.");}};}catch(e){}}
 
-function buildExport(){return {app:"RIG//LINK phase0",version:1,exported:new Date().toISOString(),recStart,meta,supported:[...supported],
+function buildExport(){return {app:"RIG//LINK phase0",version:1,exported:new Date().toISOString(),recStart,meta,supported:[...supported],probes,
   odoStart:$("odoStart").value,odoEnd:$("odoEnd").value,obdMiles,gpsMiles,samples,rawLog:rawLog.slice(-3000),ua:navigator.userAgent};}
 function exportLog(){const blob=new Blob([JSON.stringify(buildExport())],{type:"application/json"});const a=document.createElement("a");
   const stamp=new Date().toISOString().slice(0,16).replace(/[:T]/g,"-");a.href=URL.createObjectURL(blob);a.download="riglink-drive-"+stamp+".json";document.body.appendChild(a);a.click();
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},2000);log("Exported "+samples.length+" samples.");}
 
+
+/* ---------- TCM probe (read-only Mode 22 sweep) ----------
+   Asks the transmission module (request 7E1, reply 7E9) for every data ID in a few ranges
+   and keeps the ones it answers. Run once cold and once warm; the byte that climbs with
+   trans temperature is the one we want. Only Mode 22 reads are sent. */
+let probes=[],probing=false;
+let PROBE_RANGES=[[0x1000,0x1FFF],[0x2000,0x2FFF]];
+async function probeTcm(){
+  if(probing){probing=false;$("bProbe").textContent="STOPPING…";return;}
+  probing=true;$("bProbe").textContent="STOP PROBE";
+  const was=polling;polling=false;await busy;
+  const run={t:new Date().toISOString(),coolant:live["05"],iat:live["0F"],ambient:live["46"],runtime:live["1F"],target:"7E1",check:null,hits:{},scanned:0,done:false};
+  probes.push(run);
+  const total=PROBE_RANGES.reduce((a,[x,y])=>a+y-x+1,0);
+  try{
+    await q("ATH1");await q("ATSH7E1");
+    const c=await q("0100",3000);run.check=c.replace(/\r+/g," | ").trim();
+    log("TCM check (7E1): "+run.check);
+    if(!/7E9/.test(hexOnly(c))){log("No reply from 7E9 to 0100. Scanning anyway; replies will show which module answered.","er");}
+    outer:for(const [a,b] of PROBE_RANGES){for(let d=a;d<=b;d++){
+      if(!probing||!elm)break outer;
+      const did=d.toString(16).toUpperCase().padStart(4,"0");
+      const r=await q("22"+did,800);run.scanned++;
+      const h=hexOnly(r).replace(/[\r\n]/g,"");const i=h.indexOf("62"+did);
+      if(i>-1){run.hits[did]=h.slice(i+6);log("HIT 22"+did+" → "+run.hits[did]);}
+      if(run.scanned%128===0){setDot("dObd","busy","PROBE "+Math.round(run.scanned*100/total)+"% · "+Object.keys(run.hits).length+" HITS","sObd");persist();}
+    }}
+    run.done=probing;
+  }catch(e){log("Probe error: "+e.message,"er");}
+  try{await q("ATH0");await q("ATSH7DF");}catch(e){}
+  probing=false;$("bProbe").textContent="PROBE TCM";$("bExport").disabled=false;
+  log("Probe "+(run.done?"finished":"stopped")+": "+run.scanned+" IDs, "+Object.keys(run.hits).length+" answered. Export to send it over.");
+  setDot("dObd","on","OBD: LIVE · "+(elm?elm.name:""),"sObd");persist();
+  if(was&&elm)pollLoop();
+}
+
 /* ---------- UI wiring ---------- */
-function onConnected(){["bRec","bDtc","bDisc","bSend"].forEach(i=>$(i).disabled=false);$("bConnect").disabled=true;$("bDemo").disabled=true;
+function onConnected(){["bRec","bDtc","bDisc","bSend","bProbe"].forEach(i=>$(i).disabled=false);$("bConnect").disabled=true;$("bDemo").disabled=true;
   if(!recording)$("bRec").click();log("Logging started automatically. Tap STOP LOG to pause.");}
-function onDisconnected(){polling=false;elm=null;setDot("dObd","err","OBD: DISCONNECTED","sObd");["bDtc","bDisc","bSend"].forEach(i=>$(i).disabled=true);$("bConnect").disabled=false;$("bDemo").disabled=false;}
+function onDisconnected(){polling=false;elm=null;setDot("dObd","err","OBD: DISCONNECTED","sObd");["bDtc","bDisc","bSend","bProbe"].forEach(i=>$(i).disabled=true);$("bConnect").disabled=false;$("bDemo").disabled=false;}
 async function start(transport){
   try{elm=transport;await elm.connect();onConnected();startGps();keepAwake();await init();pollLoop();}
   catch(e){log("Connect failed: "+e.message,"er");setDot("dObd","err","OBD: "+(e.name==="NotFoundError"?"NO DEVICE PICKED":"ERROR"),"sObd");elm=null;}
@@ -295,6 +333,7 @@ $("bConnect").onclick=()=>{if(!navigator.bluetooth){log("Web Bluetooth is not av
 $("bDemo").onclick=()=>{supported=new Set();start(new SimElm());};
 $("bDisc").onclick=()=>{polling=false;if(elm)elm.disconnect();onDisconnected();};
 $("bDtc").onclick=async()=>{await readCodes();};
+$("bProbe").onclick=probeTcm;
 $("bRec").onclick=()=>{recording=!recording;if(recording){if(!recStart){recStart=new Date().toISOString();}$("bRec").textContent="STOP LOG";setDot("dRec","busy","LOG: RECORDING","sRec");$("bExport").disabled=false;keepAwake();}
   else{$("bRec").textContent="START LOG";setDot("dRec","","LOG: PAUSED · "+samples.length+" SAMPLES","sRec");persist();}};
 $("bExport").onclick=()=>{persist();exportLog();};
