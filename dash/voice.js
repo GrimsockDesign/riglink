@@ -2,6 +2,18 @@
 // Replies use RAVEN's ElevenLabs voice through the Worker when it is set up and online,
 // and fall back to the tablet's built-in voice otherwise.
 
+// Spoken forms (Kris's rules): ° is "degrees", °F is "degrees Fahrenheit", mph is "miles per hour".
+// Temperatures are always Fahrenheit, so a bare ° after a number is read as Fahrenheit too.
+export function toSpeech(t) {
+  return t
+    .replace(/(\d)\s*°\s*F\b/g, "$1 degrees Fahrenheit")
+    .replace(/(\d)\s*°(?!\s*[A-Za-z])/g, "$1 degrees Fahrenheit")
+    .replace(/°\s*F\b/g, " degrees Fahrenheit")
+    .replace(/°/g, " degrees")
+    .replace(/\bmph\b/gi, "miles per hour")
+    .replace(/\s{2,}/g, " ");
+}
+
 export function initVoice({ raven, prefs, savePrefs, say, chime, onListen = () => {}, onHeard = () => {} }) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const audio = new Audio(); audio.preload = "auto";
@@ -24,7 +36,7 @@ export function initVoice({ raven, prefs, savePrefs, say, chime, onListen = () =
 
   async function speak(text) {
     if (prefs.mute || mode() === "off" || !text) { chime("msg"); return; }
-    stopSpeaking();
+    stopSpeaking(); text = toSpeech(text);
     if (mode() === "raven") {
       try {
         const blob = await raven.tts(text);

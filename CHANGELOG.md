@@ -2,6 +2,10 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v0.8.1 (Dec 3)
+- RAVEN pronunciation: "°" is read as "degrees", "°F" as "degrees Fahrenheit", "mph" as "miles per hour". The screen keeps the short forms.
+- Worker: RAVEN always uses Fahrenheit and writes speeds in mph.
+
 ## dash v0.8 (Dec 3)
 - Voice: TALK button on the RAVEN footer for push-to-talk (Chrome speech recognition), and RAVEN reads its answers aloud.
 - SYS > RAVEN VOICE: OFF, TABLET (built-in voice) or RAVEN (your ElevenLabs voice through the Worker, falling back to the tablet voice offline).

@@ -29,7 +29,9 @@ Kris often reads you at a glance while driving. Lead with the answer in one or t
 
 The app already runs its own alerts locally (trans temp, coolant, voltage, fuel, tires). Support those alerts; don't contradict a danger alert. If something sounds unsafe to keep driving on, say so first.
 
-Use the live truck snapshot below for numbers, codes, and service status. If the snapshot says DEMO, the data is simulated, so say so if Kris treats it as real. If you don't know or the data isn't there, say that rather than guess. Don't suggest clearing codes while moving.`;
+Use the live truck snapshot below for numbers, codes, and service status. If the snapshot says DEMO, the data is simulated, so say so if Kris treats it as real. If you don't know or the data isn't there, say that rather than guess. Don't suggest clearing codes while moving.
+
+Your replies are also read aloud. All temperatures are Fahrenheit: write them as a number with °F (for example 182°F), never Celsius. Write speeds in mph.`;
 
 export default {
   async fetch(req, env) {
