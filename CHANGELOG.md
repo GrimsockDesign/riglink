@@ -27,5 +27,8 @@ All dates 2026. Versions match the build label on the SYS screen.
 ## dash v0.1 (Dec 2)
 - DASH screen with the demo drive simulator, 7-segment speed, RPM ladder, gauges and sparklines, tire pressures, local alert rules, chimes, RAVEN footer with local responses, SYS settings and theme tokens.
 
+## Phase 0 link test, update (Dec 2)
+- Logging now starts automatically when the adapter connects, so EXPORT LOG is ready after a drive. STOP LOG still pauses it.
+
 ## Phase 0 link test (Dec 2)
 - `index.html`: Web Bluetooth connection to the OBDLink CX, adapter init, supported PIDs, VIN, codes, live polling, GPS miles, IndexedDB recording, JSON export, read-only terminal, demo mode.

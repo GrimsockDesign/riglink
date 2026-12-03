@@ -278,7 +278,8 @@ function exportLog(){const blob=new Blob([JSON.stringify(buildExport())],{type:"
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},2000);log("Exported "+samples.length+" samples.");}
 
 /* ---------- UI wiring ---------- */
-function onConnected(){["bRec","bDtc","bDisc","bSend"].forEach(i=>$(i).disabled=false);$("bConnect").disabled=true;$("bDemo").disabled=true;}
+function onConnected(){["bRec","bDtc","bDisc","bSend"].forEach(i=>$(i).disabled=false);$("bConnect").disabled=true;$("bDemo").disabled=true;
+  if(!recording)$("bRec").click();log("Logging started automatically. Tap STOP LOG to pause.");}
 function onDisconnected(){polling=false;elm=null;setDot("dObd","err","OBD: DISCONNECTED","sObd");["bDtc","bDisc","bSend"].forEach(i=>$(i).disabled=true);$("bConnect").disabled=false;$("bDemo").disabled=false;}
 async function start(transport){
   try{elm=transport;await elm.connect();onConnected();startGps();keepAwake();await init();pollLoop();}
