@@ -6,19 +6,19 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const KEY = "rl-log-v1";
-const PURPOSES = ["Job site visit", "Client meeting", "Supply run", "Field survey", "Equipment haul"];
-const SHORT = { "Job site visit": "SITE VISIT", "Client meeting": "CLIENT", "Supply run": "SUPPLY RUN", "Field survey": "SURVEY", "Equipment haul": "HAUL" };
+const PURPOSES = ["Host clinic", "Marketing event", "Networking", "Supply run", "Other"];
+const SHORT = { "Host clinic": "HOST CLINIC", "Marketing event": "MARKETING", "Networking": "NETWORKING", "Supply run": "SUPPLY RUN", "Other": "OTHER" };
 
 function sampleTrips() {
   const day = 864e5, now = Date.now(), d = n => new Date(now - n * day).toISOString();
   const t = (n, from, to, mi, tag, purpose, odo) => ({ id: "s" + n, sample: true, start: d(n), end: d(n), from, to, miles: mi, tag, purpose, odoStart: odo, odoEnd: odo + mi, peakTrans: 170 + Math.round(mi / 4), alerts: 0 });
   return [
-    t(1, "Shop", "North ridge job site", 46.2, "work", "Job site visit", 115880),
-    t(2, "Home", "Shop", 8.4, "work", "Equipment haul", 115871),
-    t(3, "Home", "Hardware store", 6.1, null, "", 115865),
-    t(4, "Shop", "Client office", 21.7, "work", "Client meeting", 115820),
-    t(5, "Home", "Trailhead", 38.9, "personal", "", 115781),
-    t(6, "Shop", "Lumber yard", 12.3, "work", "Supply run", 115760),
+    t(1, "Shop", "Trailhead clinic", 46.2, "work", "Host clinic", 113740),
+    t(2, "Home", "Shop", 8.4, "work", "Other", 113731),
+    t(3, "Home", "Hardware store", 6.1, null, "", 113725),
+    t(4, "Shop", "Outdoor expo", 21.7, "work", "Marketing event", 113680),
+    t(5, "Home", "Trailhead", 38.9, "personal", "", 113641),
+    t(6, "Shop", "Lumber yard", 12.3, "work", "Supply run", 113620),
   ];
 }
 function load() { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } }
@@ -58,7 +58,7 @@ export function initLog({ root, getTrip, resetTrip, maint, say, chime }) {
       </div>`).join("") : `<p class="empty">No trips here.</p>`) + (d.trips.some(t => t.sample) ? `<p class="hint lg-samp">Sample trips shown. They clear when you save your first real trip.</p>` : "");
     $$(".lg-trip", root).forEach(el => {
       el.onclick = e => { if (e.target.dataset.tag) return; sel = sel === el.dataset.id ? null : el.dataset.id; render(); };
-      $$("[data-tag]", el).forEach(b => b.onclick = () => { const t = d.trips.find(x => x.id === el.dataset.id); t.tag = b.dataset.tag; if (t.tag === "work" && !t.purpose) t.purpose = "Job site visit"; persist(); render(); chime("msg"); });
+      $$("[data-tag]", el).forEach(b => b.onclick = () => { const t = d.trips.find(x => x.id === el.dataset.id); t.tag = b.dataset.tag; if (t.tag === "work" && !t.purpose) t.purpose = PURPOSES[0]; persist(); render(); chime("msg"); });
     });
   }
   function renderCur() {

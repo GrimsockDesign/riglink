@@ -2,6 +2,9 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v0.7.1 (Dec 3)
+- LOG business purposes are now Host clinic, Marketing event, Networking, Supply run, Other.
+
 ## dash v0.7 (Dec 3)
 - Installable app: web app manifest, RIG//LINK icons, full-screen landscape launch.
 - Service worker: the dash opens and reloads with no signal. App files load fresh when online (3.5 s timeout) and fall back to the saved copy offline. RAVEN calls are never cached.
