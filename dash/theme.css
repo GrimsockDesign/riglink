@@ -20,6 +20,7 @@
   --rl-font-ui:"Chakra Petch", "Rajdhani", system-ui, sans-serif;
   --rl-font-data:"Share Tech Mono", ui-monospace, "Roboto Mono", monospace;
   --rl-seg-skew:-6deg;
+  --rl-seg-ghost: .5;       /* unlit 7-seg segments: lower = more contrast */
 
   /* effects */
   --rl-glow:0 0 10px color-mix(in srgb, var(--rl-primary) 55%, transparent);

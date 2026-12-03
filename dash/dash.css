@@ -49,7 +49,7 @@ button:focus-visible{outline:2px solid var(--rl-link);outline-offset:2px}
 .seg{display:flex;gap:18px;justify-content:center;margin-top:14px}
 .seg svg{transform:skewX(var(--rl-seg-skew));overflow:visible}
 .seg .on{fill:var(--rl-primary);filter:drop-shadow(0 0 5px var(--rl-primary))}
-.seg .off{fill:var(--rl-primary-dim)}
+.seg .off{fill:var(--rl-primary-dim);opacity:var(--rl-seg-ghost)}
 .speed-unit{text-align:right;font-size:14px;letter-spacing:.2em;color:var(--rl-dim);padding-right:18px;margin-top:-4px}
 .rpm-wrap{margin-top:auto}
 .row-lbl{display:flex;justify-content:space-between;align-items:baseline}

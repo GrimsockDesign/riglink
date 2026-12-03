@@ -2,6 +2,9 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v0.5.2 (Dec 2)
+- Unlit speed segments dimmed for more contrast. New token `--rl-seg-ghost` in theme.css (0.5; lower = fainter).
+
 ## dash v0.5.1 (Dec 2)
 - Fix: on screens smaller than 1280×720 CSS pixels (like the Lenovo Tab M8), the dash shifted down and right after loading. The canvas is now centred with a transform instead of grid centring, and refits on load, font load and rotation.
 
