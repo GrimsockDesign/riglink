@@ -2,6 +2,10 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v0.6.1 (Dec 2)
+- RAVEN is now officially Real-time Advisory Vehicle Engine Network: acronym in the README, the Worker's system prompt, the chat header and SYS.
+- RAVEN theme: pulsing "eye" in the footer badge, boot line on start-up, and an ANALYZING sweep in hot pink while it thinks.
+
 ## dash v0.6 (Dec 2)
 - RAVEN goes live: questions from the drawer (tap the footer) and the alert ASK button go to Claude through the RAVEN Worker, with a live truck snapshot (readings, trip, codes, maintenance due, open issues).
 - Offline questions queue on the tablet and send when the signal returns.

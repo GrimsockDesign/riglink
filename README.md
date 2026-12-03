@@ -28,7 +28,7 @@ The in-truck UI, built screen by screen on a demo drive simulator so it can be t
 | LOG | Current trip card, Work/Personal tagging with business purpose, trip list filters, year summary with editable mileage rate, IRS-style CSV export. Saved trips advance the MAINT odometer. |
 | SYS | Skin (green / amber / ice), night mode, scanlines, audio, data source, build and demo drive controls. |
 
-Tap the RAVEN footer to open the log and ask questions. Answers come from Claude through the RAVEN Worker (`worker/`), set up in SYS > RAVEN LINK. Local alerts never depend on it.
+**RAVEN** (Real-time Advisory Vehicle Engine Network) is the AI co-pilot in the footer. Tap it to open the log and ask questions. Answers come from Claude through the RAVEN Worker (`worker/`), set up in SYS > RAVEN LINK. Local alerts never depend on it.
 
 ### Files
 

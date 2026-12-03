@@ -113,7 +113,13 @@ button:focus-visible{outline:2px solid var(--rl-link);outline-offset:2px}
 /* AI footer */
 .ai{grid-column:1/3;display:flex;align-items:center;gap:14px;padding:0 14px;border-top:1px solid color-mix(in srgb,var(--rl-link) 55%,transparent);
   background:linear-gradient(90deg,color-mix(in srgb,var(--rl-link) 9%,transparent),transparent 70%);color:var(--rl-link);font-size:16px;cursor:pointer}
-.ai .who{font-size:12px;letter-spacing:.16em;border:1px solid var(--rl-link);padding:3px 7px}
+.ai .who{font-size:12px;letter-spacing:.16em;border:1px solid var(--rl-link);padding:3px 7px;display:flex;align-items:center;gap:7px;position:relative;overflow:hidden}
+.ai .who .eye{width:7px;height:7px;background:var(--rl-hack);transform:rotate(45deg);box-shadow:0 0 6px var(--rl-hack);animation:eye 3.2s ease-in-out infinite}
+.ai .who::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--rl-link) 35%,transparent),transparent);transform:translateX(-100%);pointer-events:none}
+.ai.thinking .who{border-color:var(--rl-hack);color:var(--rl-hack)} .ai.thinking .who .eye{animation-duration:.5s} .ai.thinking .who::after{animation:sweep 1.1s linear infinite}
+.ai .msg.analyzing{color:var(--rl-hack);letter-spacing:.14em} .ai .msg.analyzing::after{background:var(--rl-hack)}
+.ai .msg.boot{color:var(--rl-hack)}
+@keyframes eye{0%,100%{opacity:.35}50%{opacity:1}} @keyframes sweep{to{transform:translateX(100%)}}
 .ai .msg{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ai .msg.warn{color:var(--rl-warn)} .ai .msg.danger{color:var(--rl-danger)}
 .ai .msg::after{content:"";display:inline-block;width:9px;height:16px;margin-left:4px;background:var(--rl-link);vertical-align:-2px;animation:blink 1s steps(1) infinite}
@@ -125,6 +131,8 @@ button:focus-visible{outline:2px solid var(--rl-link);outline-offset:2px}
 .drawer{position:absolute;left:var(--rl-rail);right:0;bottom:var(--rl-footer);height:360px;z-index:30;background:#020a0b;border-top:1px solid var(--rl-link);color:var(--rl-link);display:flex;flex-direction:column}
 .d-h{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;font-size:12px;letter-spacing:.16em;border-bottom:1px solid color-mix(in srgb,var(--rl-link) 30%,transparent)}
 .d-h button{border:1px solid var(--rl-link);padding:8px 14px}
+.d-h .acro{color:var(--rl-dim);letter-spacing:.14em} .d-h .acro b{color:var(--rl-hack);font-weight:400;text-shadow:0 0 6px var(--rl-hack)}
+.d-body .boot{color:var(--rl-hack)}
 .d-body{flex:1;overflow:auto;padding:10px 14px;font-size:15px;line-height:1.55}
 .d-body p{margin:0 0 6px} .d-body time{color:var(--rl-dim);margin-right:10px}
 .d-body .warn{color:var(--rl-warn)} .d-body .danger{color:var(--rl-danger)}
@@ -150,7 +158,7 @@ button:focus-visible{outline:2px solid var(--rl-link);outline-offset:2px}
 .demo-ctl .seg-btns button{border-color:color-mix(in srgb,var(--rl-hack) 60%,transparent)}
 .demo-ctl .seg-btns button.on{background:var(--rl-hack);border-color:var(--rl-hack);color:#000}
 
-@media (prefers-reduced-motion:reduce){.g.danger{animation:none}.ai .msg::after{animation:none}}
+@media (prefers-reduced-motion:reduce){.g.danger{animation:none}.ai .msg::after{animation:none}.ai .who .eye,.ai.thinking .who::after{animation:none}}
 
 /* ================= DIAG ================= */
 .diag{display:grid;grid-template-columns:470px 1fr 1fr;grid-template-rows:auto 1fr;gap:var(--rl-gap);min-height:0}

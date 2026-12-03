@@ -5,7 +5,7 @@
 const KEY = "rl-raven-v1";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } };
 
-export function initRaven({ say, chime, online, getContext, onQueue }) {
+export function initRaven({ say, chime, online, getContext, onQueue, onThinking = () => {} }) {
   const cfg = Object.assign({ url: "", token: "", queue: [], convo: [] }, load());
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch {} onQueue(cfg.queue.length); };
   let busy = false;
@@ -37,19 +37,19 @@ export function initRaven({ say, chime, online, getContext, onQueue }) {
     say("› " + q, "me", true);
     if (!ready()) { say("RAVEN isn't linked yet. Add the Worker URL and device token in SYS > RAVEN LINK."); return; }
     if (!online() || busy) { cfg.queue.push(q); save(); say(busy ? "One moment, still answering the last one. Queued." : `No signal. Queued (${cfg.queue.length}); I'll ask when we're back online.`); return; }
-    busy = true; say("…", "think", true);
-    try { say(await send(q), "raven"); }
+    busy = true; onThinking(true);
+    try { const a = await send(q); onThinking(false); say(a, "raven"); }
     catch (e) { cfg.convo.pop(); cfg.queue.push(q); save(); say(`Couldn't reach RAVEN (${e.name === "AbortError" ? "timed out" : e.message}). Queued to retry.`, "warn"); }
-    finally { busy = false; }
+    finally { busy = false; onThinking(false); }
     flush();
   }
 
   async function flush() {
     if (busy || !ready() || !online() || !cfg.queue.length) return;
     const q = cfg.queue.shift(); save();
-    busy = true;
-    try { say("› " + q + " (queued)", "me", true); say(await send(q), "raven"); }
-    catch (e) { cfg.convo.pop(); cfg.queue.unshift(q); save(); busy = false; return; }
+    busy = true; onThinking(true);
+    try { say("› " + q + " (queued)", "me", true); const a = await send(q); onThinking(false); say(a, "raven"); }
+    catch (e) { cfg.convo.pop(); cfg.queue.unshift(q); save(); busy = false; onThinking(false); return; }
     busy = false; flush();
   }
 

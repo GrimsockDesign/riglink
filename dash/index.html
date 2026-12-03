@@ -96,12 +96,12 @@
         <div class="sys-card"><div class="lbl">SCANLINES</div><div class="seg-btns" id="scanBtns"><button data-scan="0">OFF</button><button data-scan=".22">LOW</button><button data-scan=".4">HIGH</button></div></div>
         <div class="sys-card"><div class="lbl">AUDIO</div><div class="seg-btns"><button id="testWarn">TEST WARN</button><button id="testDanger">TEST DANGER</button><button id="testMsg" class="link">TEST MSG</button></div></div>
         <div class="sys-card"><div class="lbl">DATA SOURCE</div><div class="seg-btns"><button class="on">DEMO DRIVE</button><button disabled>OBDLINK CX</button></div><p class="hint">Live adapter hookup joins the dash after the Phase 0 drive test.</p></div>
-        <div class="sys-card rv"><div class="lbl">RAVEN LINK</div>
+        <div class="sys-card rv"><div class="lbl">RAVEN LINK &middot; REAL-TIME ADVISORY VEHICLE ENGINE NETWORK</div>
           <label class="fl">WORKER URL<input id="rvUrl" inputmode="url" autocomplete="off" placeholder="https://raven.<you>.workers.dev"></label>
           <label class="fl">DEVICE TOKEN<input id="rvToken" type="password" autocomplete="off" placeholder="paste device token"></label>
           <div class="seg-btns"><button id="rvSave" class="link">SAVE + TEST</button><button id="rvForget">NEW CONVERSATION</button></div>
           <p class="hint" id="rvStatus">The Anthropic key lives only in your Cloudflare Worker. This tablet stores the Worker URL and device token.</p></div>
-        <div class="sys-card"><div class="lbl">BUILD</div><p class="hint mono">dash v0.6 &middot; theme tokens in theme.css</p></div>
+        <div class="sys-card"><div class="lbl">BUILD</div><p class="hint mono">dash v0.6.1 &middot; theme tokens in theme.css</p></div>
       </div>
     </section>
 
@@ -115,13 +115,13 @@
   </main>
 
   <footer class="ai" id="ai">
-    <span class="who">RAVEN</span>
+    <span class="who" id="aiWho" title="Real-time Advisory Vehicle Engine Network"><i class="eye"></i>RAVEN</span>
     <span class="msg" id="aiMsg"></span>
     <span class="badge" id="aiNet">ONLINE</span>
     <button class="badge btn" id="aiAudio">TAP TO ARM AUDIO</button>
   </footer>
   <div class="drawer" id="drawer" hidden>
-    <div class="d-h"><span>RAVEN &middot; LOG</span><button id="drawerClose">CLOSE</button></div>
+    <div class="d-h"><span>RAVEN &middot; <span class="acro"><b>R</b>EAL-TIME <b>A</b>DVISORY <b>V</b>EHICLE <b>E</b>NGINE <b>N</b>ETWORK</span></span><button id="drawerClose">CLOSE</button></div>
     <div class="d-body" id="drawerBody"></div>
     <div class="d-in"><input id="aiInput" placeholder="Ask RAVEN about the truck…" autocomplete="off"><button id="aiSend">SEND</button></div>
   </div>

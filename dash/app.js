@@ -273,7 +273,8 @@ function ravenContext() {
     `Open issues: ${(m.issues || []).map(i => i.item || i).join("; ") || "none"}`,
   ].join("\n");
 }
-const raven = initRaven({ say, chime, online, getContext: ravenContext, onQueue: n => { ravenQ = n; updateNet(); } });
+const raven = initRaven({ say, chime, online, getContext: ravenContext, onQueue: n => { ravenQ = n; updateNet(); },
+  onThinking: on => { $("#ai").classList.toggle("thinking", on); if (on) { clearInterval(typing); const m = $("#aiMsg"); m.className = "msg analyzing"; m.textContent = "ANALYZING TRUCK DATA"; } } });
 $("#aiSend").onclick = () => { const i = $("#aiInput"); raven.ask(i.value); i.value = ""; };
 $("#aiInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#aiSend").click(); });
 { const c = raven.getConfig(); $("#rvUrl").value = c.url; $("#rvToken").placeholder = c.hasToken ? "saved · type to replace" : "paste device token"; }
@@ -308,7 +309,8 @@ function frame(now) {
 /* ---------------- boot ---------------- */
 applyPrefs(); setStatus(); updateNet(); clock(); setInterval(clock, 5000); markSpeed();
 $("#stDemo").hidden = false;
-say("Demo drive running. Tap RIG//LINK for demo controls, or tap here for the RAVEN log.", "", true);
+say("R.A.V.E.N. online · Real-time Advisory Vehicle Engine Network. Standing by.", "boot", true);
+setTimeout(() => { if (history.length < 2) say("Demo drive running. Tap RIG//LINK for demo controls, or tap here to talk to RAVEN.", "", true); }, 4200);
 requestAnimationFrame(frame);
 async function wake() { try { if ("wakeLock" in navigator && document.visibilityState === "visible") await navigator.wakeLock.request("screen"); } catch {} }
 wake(); document.addEventListener("visibilitychange", wake);
