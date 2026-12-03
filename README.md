@@ -52,4 +52,6 @@ API keys (Anthropic, Resend) never go in this repo or the page. In Phase 2 they 
 - **Phase 1:** swap the simulator for the live adapter in `dash/`.
 - **Phase 2:** Cloudflare Worker proxy, RAVEN on the Anthropic API, AI pre-trip notes, emailed mileage logs via Resend, offline outbox.
 
+- **Later:** read the real odometer from the instrument cluster (the engine computer doesn't report it), and track engine hours.
+
 See `CHANGELOG.md` for what changed when.
