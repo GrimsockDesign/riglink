@@ -289,6 +289,8 @@ function ravenContext() {
 }
 const raven = initRaven({ say, chime, online, getContext: ravenContext, onQueue: n => { ravenQ = n; updateNet(); },
   onAnswer: a => voice.speak(a),
+  // Server-side maintenance switch: hide RAVEN's talk button; local alerts carry on.
+  onMaint: on => document.body.classList.toggle("raven-maint", on),
   onThinking: on => { $("#ai").classList.toggle("thinking", on); if (on) { clearInterval(typing); const m = $("#aiMsg"); m.className = "msg analyzing"; m.textContent = "ANALYZING TRUCK DATA"; } } });
 const voice = initVoice({ raven, prefs, savePrefs, say, chime,
   onListen: on => { $("#ai").classList.toggle("listening", on); if (on) { clearInterval(typing); const m = $("#aiMsg"); m.className = "msg analyzing"; m.textContent = "LISTENING…"; } },
@@ -310,7 +312,7 @@ async function greet() {
   if (tireLevel) issues.push(`Tire pressure ${tireLevel === 2 ? "danger" : "warning"}.`);
   if (!online()) issues.push("No signal. I'm running offline; local alerts are active.");
   else if (!raven.ready()) issues.push("My link isn't set up. Add it in SYS.");
-  else { const hz = await raven.health(); if (!hz) issues.push("I can't reach my server. Local alerts are active."); else if ((prefs.voice || "tablet") === "raven" && !hz.voice) issues.push("My voice isn't set up on the server, so I'm using the tablet voice."); }
+  else { const hz = await raven.health(); if (!hz) issues.push("I can't reach my server. Local alerts are active."); else if (hz.maintenance) issues.push("My server is in maintenance mode. Local alerts are active."); else if ((prefs.voice || "tablet") === "raven" && !hz.voice) issues.push("My voice isn't set up on the server, so I'm using the tablet voice."); }
   const demo = $("#stObd span").textContent.includes("DEMO");
   const c = diag.getCodes(); const nCodes = demo ? 0 : c.stored.length + c.pending.length; // demo codes aren't the truck's
   if (nCodes) issues.push(`${nCodes} trouble code${nCodes > 1 ? "s" : ""} on file.`);

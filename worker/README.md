@@ -1,46 +1,46 @@
 # RAVEN Worker
 
-A small Cloudflare Worker that sits between the tablet and the Anthropic API. It holds the Anthropic key as a secret, only answers requests that carry your device token from the RIG//LINK page, and passes the question plus a live truck snapshot to Claude.
+A small Cloudflare Worker that sits between the tablet and the AI and voice providers. It holds the Anthropic and ElevenLabs keys as secrets, only answers requests that carry your device token, and enforces its own limits and spending budget before any paid call.
 
-The key is never in this repo, never in the page, and never on the tablet.
+The keys are never in this repo, never in the page, and never on the tablet. The tablet stores only the Worker URL and the device token.
 
-## Deploy (Cloudflare dashboard, about 10 minutes)
+## What protects it
 
-1. **Make a device token.** On your Mac, open Terminal and run `openssl rand -hex 24`. Copy the result somewhere private (Notes, or email it to yourself) so you can paste it on the tablet later. Don't put it in chat or in the repo.
-2. **Create the Worker.** dash.cloudflare.com → Workers & Pages → Create → Create Worker. Name it `raven` → Deploy.
-3. **Paste the code.** Click Edit code, select everything in the editor, replace it with the contents of `raven-worker.js` from this folder, then Deploy.
-4. **Add the secrets.** Back on the Worker → Settings → Variables and Secrets → Add:
-   - Type **Secret**, name `ANTHROPIC_API_KEY`, value: your key from console.anthropic.com.
-   - Type **Secret**, name `DEVICE_TOKEN`, value: the token from step 1.
-   Deploy again if it asks.
-5. **Note the URL.** It looks like `https://raven.<your-subdomain>.workers.dev`.
-6. **Link the tablet.** Open the dash → SYS → RAVEN LINK. Paste the Worker URL and the device token, tap SAVE + TEST. It should say "Linked."
+- **Device token** on every route. Wrong or missing token: rejected before anything else, nothing is spent. (The origin check and CORS only turn away other websites; they are not security.)
+- **Limits in KV** (`RAVEN_KV`), checked before each paid call: 6 questions a minute, 150 a day, 400k tokens a day, about $3 a day, 40,000 spoken characters a day, short burst limits for voice. Edit `LIMITS` at the top of `raven-worker.js`.
+- **Circuit breaker:** a burst far above normal use (40 questions or 80 voice clips in 10 minutes) stops all paid calls for 6 hours.
+- **Emergency stop:** set a plain variable `RAVEN_DISABLED` to any text (the reason) and deploy. Every paid call is refused; `/health` still answers and the app hides TALK.
+- **Fixed server settings:** model from an allowlist, 1,500 output tokens, bounded message count and length, 30 s timeout, no retries.
+- **Strict input checks:** JSON only, size cap, unknown fields rejected.
+- **Generic errors:** provider error text stays in the Worker log, never in the response.
+- **Usage log:** one line per call in Workers Logs (tokens, estimated cost, outcome, request ID), never the question text. `GET /usage` returns today's and yesterday's totals.
+- **Fail closed:** without the KV binding, paid calls are refused.
 
-Set a monthly spend limit in the Anthropic Console (Settings → Limits) as a backstop.
+The provider-side spend limit (Anthropic Console) is the hard backstop: KV counters are close to exact for one tablet but are not atomic.
 
-## RAVEN's voice (ElevenLabs, optional)
+## Deploy or update (Cloudflare dashboard)
 
-1. In ElevenLabs, create an API key. If it lets you limit permissions, allow text-to-speech only, and set a credit limit.
-2. Open your RAVEN voice in ElevenLabs and copy its **voice ID**.
-3. On the Worker → Settings → Variables and Secrets → Add:
-   - Type **Secret**, name `ELEVENLABS_API_KEY`, value: the key.
-   - Type **Text** (plain), name `ELEVENLABS_VOICE_ID`, value: the voice ID.
-4. Paste the latest `raven-worker.js` into the Worker editor and Deploy (the voice route is new).
-5. On the tablet: SYS → RAVEN LINK → SAVE + TEST should now say "RAVEN voice ready". Then SYS → RAVEN VOICE → **RAVEN**.
+1. **Device token.** On your Mac: `openssl rand -hex 24`. Keep it somewhere private (Notes). Don't put it in chat or the repo.
+2. **Worker.** Workers & Pages → `raven` (or Create → Create Worker, name `raven`).
+3. **KV namespace.** Storage & Databases → KV → Create namespace, name `raven-usage`. Then the Worker → Settings → Bindings → Add → KV namespace: variable name `RAVEN_KV`, namespace `raven-usage`.
+4. **Secrets.** Worker → Settings → Variables and Secrets → Add, type **Secret** for each:
+   - `ANTHROPIC_API_KEY`: a key from a dedicated Anthropic workspace with a monthly spend limit.
+   - `DEVICE_TOKEN`: the token from step 1.
+   - `ELEVENLABS_API_KEY`: an ElevenLabs key limited to text-to-speech, with a credit limit.
+   - `ELEVENLABS_VOICE_ID`: the RAVEN voice ID.
+5. **Logs.** Worker → Settings → Observability → enable Workers Logs.
+6. **Code.** Edit code → replace everything with `raven-worker.js` from this folder → Deploy.
+7. **Tablet and desktop.** SYS → RAVEN LINK: paste the Worker URL and the new device token → SAVE + TEST. It should say "Linked" with today's count.
 
-Optional: `ELEVENLABS_MODEL` (default `eleven_flash_v2_5`, the low-latency model).
+## Emergency stop
 
-## Options
+Worker → Settings → Variables and Secrets → Add, type **Text**, name `RAVEN_DISABLED`, value the reason (for example `keys rotated Dec 4`) → Deploy. To reopen, delete the variable and deploy. To clear a tripped breaker early, delete the `breaker` key in the `raven-usage` KV namespace.
 
-Plain (non-secret) variables, if you need them:
+## Rotating
 
-- `ALLOWED_ORIGINS`: comma-separated sites allowed to call the Worker. Default `https://grimsockdesign.github.io`.
-- `MODEL`: defaults to `claude-opus-5-5`.
+- **Device token:** make a new one, replace `DEVICE_TOKEN`, paste it into SYS → RAVEN LINK on each device. The old one stops working right away.
+- **Provider keys:** create the new key, replace the secret, deploy, test, then revoke the old key at the provider.
 
 ## What it sends
 
-Each question goes to Anthropic with the last few turns of the conversation and a text snapshot of the truck: live readings, trip, codes, maintenance due and open issues. Nothing is stored on the Worker.
-
-## Rotating the token
-
-Make a new token, replace `DEVICE_TOKEN` on the Worker, and paste the new one into SYS → RAVEN LINK. The old token stops working right away.
+Each question goes to Anthropic with the last few turns of the conversation and a text snapshot of the truck: live readings, trip, codes, maintenance due and open issues. Spoken replies go to ElevenLabs as text. The Worker stores only daily counters, not questions or answers.

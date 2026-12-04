@@ -380,3 +380,7 @@ button:focus-visible{outline:2px solid var(--rl-link);outline-offset:2px}
 /* ================= RAVEN chat ================= */
 .d-body .me{color:var(--rl-dim)} .d-body .raven{color:var(--rl-link)} .d-body .think{color:var(--rl-dim);opacity:.6}
 .sys-card.rv{grid-column:span 2} .sys-card.rv .seg-btns button{flex:1}
+
+/* RAVEN server in maintenance: hide TALK (local alerts keep running) */
+body.raven-maint #aiMic { display: none; }
+body.raven-maint #aiWho { opacity: .35; }

@@ -2,6 +2,11 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v0.9.3 and RAVEN Worker hardening (Dec 4)
+- Worker: device token still required everywhere, plus server-side limits and budgets in a KV namespace (per minute, per day, tokens, estimated dollars, spoken characters), a circuit breaker for usage spikes, and an emergency stop (`RAVEN_DISABLED`). Paid calls are refused if the KV binding is missing.
+- Worker: fixed model allowlist and output cap, strict JSON checks with unknown fields rejected, size caps, 30 s timeouts, no retries, generic error messages, usage log per call (no question text), new `GET /usage` summary. `/health` reports maintenance and today's usage without spending.
+- App: when RAVEN is in maintenance the TALK button hides and the greeting says so; local alerts keep running. Questions refused by a limit or maintenance aren't queued to retry. SAVE + TEST shows today's questions and cost.
+
 ## dash v0.9.2 (Dec 3)
 - RAVEN now reads the start-up greeting aloud on the tablet. The greeting waits for a full tap (Android only allows sound from one), and that tap unlocks RAVEN's audio so the reply can play after the system check.
 - If the tablet still blocks sound, RAVEN says "Tap anywhere to hear RAVEN" and plays it on the next tap.

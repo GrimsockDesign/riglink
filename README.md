@@ -54,7 +54,7 @@ Plain ES modules, no build step.
 
 Everything is stored on the device in `localStorage` (`rl-maint-v1`, `rl-pretrip-v1`, `rl-log-v1`, `rl-raven-v1`, `rl-prefs`); RAVEN alert clips are in the `rl-voice` cache. The repo is public, so the truck's real service history is not in it: MAINT shows sample data until a baseline JSON file is imported on the tablet with IMPORT BASELINE. Use EXPORT to back it up.
 
-API keys (Anthropic, ElevenLabs, Resend) never go in this repo or the page. They live as secrets in the Cloudflare Worker. The tablet stores only the Worker URL and a device token. RAVEN questions send a text snapshot of the truck to Anthropic.
+API keys (Anthropic, ElevenLabs, Resend) never go in this repo or the page. They live as secrets in the Cloudflare Worker. The tablet stores only the Worker URL and a device token. The Worker enforces its own limits, a daily budget and an emergency stop; see `worker/README.md`. RAVEN questions send a text snapshot of the truck to Anthropic.
 
 ## Status and next steps (Dec 3)
 
