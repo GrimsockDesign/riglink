@@ -64,6 +64,7 @@ Next up:
 
 1. **WATCH TCM drive** to confirm trans temp. On the Phase 0 page, connect, tap **WATCH TCM** (not PROBE), and drive 20–30 minutes from cold. Note the cluster's trans temp 3–4 times with the time. Leading candidate: ID 2103 on the TCM, raw ÷ 64 = °C (about 143°F after idle, 176°F mid-climb on earlier runs).
 2. **Phase 1:** swap the simulator for the live CX in `dash/`, with trans temp from step 1.
+   - **Seamless connect:** filter the Bluetooth picker to OBDLink adapters only (no scrolling); a RIG//LINK logo boot screen while disconnected, where one tap connects and unlocks RAVEN's voice; auto-reconnect when the CX powers up while the app stays open (tablet kept on in the truck), with a "Welcome back, Commander" greeting; reconnect to the remembered adapter after a restart where Chrome supports it (check on the Lenovo), else one tap on the logo.
 
 ## Roadmap
 
