@@ -72,6 +72,7 @@ input.cmd{flex:1;min-width:160px}
   <select id="probeSet" title="What to probe">
     <option value="pcm">PROBE PCM 1000–2FFF (~30 min)</option>
     <option value="tcm2">PROBE TCM 0000–0FFF + 3000–3FFF (~30 min)</option>
+    <option value="tcm21">PROBE TCM + PCM service 21, 00–FF (~2 min)</option>
     <option value="tcm1">PROBE TCM 1000–2FFF (done Dec 3)</option>
   </select>
   <button id="bProbe" disabled>PROBE</button>
@@ -195,6 +196,7 @@ class SimElm{
     if(c==="0160")return "NO DATA";
     if(c==="0902")return "014\r0:490201314335\r1:52523754543947\r2:53313233343536";
     if(c==="03")return "4300";
+    if(/^21[0-9A-F]{2}$/.test(c)){return c==="2110"?"7E9 04 61 10 "+this.hex(Math.round(60+(Date.now()-this.t0)/60000+40))+" 00":"7E9 03 7F 21 12";}
     if(/^22[0-9A-F]{4}$/.test(c)){const did=c.slice(2);if(did==="1018")return "7E9 05 62 10 18 "+this.hex(Math.round(60+(Date.now()-this.t0)/60000+40))+" 00";if(did==="2012")return "7E9 04 62 20 12 03";return "7E9 03 7F 22 31";}
     const m=c.match(/^01([0-9A-F]{2})$/);if(m){const p=m[1];
       const map={"0C":this.hex(Math.round(rpm*4),4),"0D":this.hex(Math.round(spd/0.621371)),"05":this.hex(Math.round(cool+40)),"0F":this.hex(Math.round(25+40)),
@@ -304,9 +306,11 @@ const PROBE_SETS={
   pcm:{name:"PCM",tx:"7E0",rx:"7E8",ranges:[[0x1000,0x2FFF]]},
   tcm2:{name:"TCM",tx:"7E1",rx:"7E9",ranges:[[0x0000,0x0FFF],[0x3000,0x3FFF]]},
   tcm1:{name:"TCM",tx:"7E1",rx:"7E9",ranges:[[0x1000,0x2FFF]]},
+  // Older Chrysler modules also answer KWP-style "21 xx" (read data by local ID, one byte). Read-only.
+  tcm21:{name:"TCM+PCM",svc:"21",multi:[["7E1","7E9"],["7E0","7E8"]],ranges:[[0x00,0xFF]]},
 };
 // Join a Mode 22 reply that may span several CAN frames (headers on). Returns the payload after "62"+did, or null.
-function mode22(r,did,rx){
+function mode22(r,did,rx,svc="22"){
   let data="",len=null;
   for(const line of hexOnly(r).split(/[\r\n]+/)){
     const l=line.replace(/[^0-9A-F]/g,"");if(!l.startsWith(rx))continue;
@@ -316,7 +320,8 @@ function mode22(r,did,rx){
     else if(pci==="2")data+=l.slice(5);
   }
   if(len!=null)data=data.slice(0,len*2);
-  return data.startsWith("62"+did)?data.slice(6):null;
+  const pos=(parseInt(svc,16)+0x40).toString(16).toUpperCase()+did;
+  return data.startsWith(pos)?data.slice(pos.length):null;
 }
 async function probeTcm(){
   if(probing){probing=false;$("bProbe").textContent="STOPPING…";return;}
@@ -327,18 +332,23 @@ async function probeTcm(){
   probes.push(run);
   const total=set.ranges.reduce((a,[x,y])=>a+y-x+1,0);
   try{
-    await q("ATH1");await q("ATSH"+set.tx);
-    const c=await q("0100",3000);run.check=c.replace(/\r+/g," | ").trim();
-    log(set.name+" check ("+set.tx+"): "+run.check);
-    if(!new RegExp(set.rx).test(hexOnly(c))){log("No reply from "+set.rx+" to 0100. Scanning anyway.","er");}
-    outer:for(const [a,b] of set.ranges){for(let d=a;d<=b;d++){
+    await q("ATH1");
+    const svc=set.svc||"22",w=svc==="21"?2:4;run.svc=svc;
+    const mods=set.multi||[[set.tx,set.rx]];
+    outer:for(const [tx,rx] of mods){
+    await q("ATSH"+tx);
+    const c=await q("0100",3000);run.check=(run.check?run.check+" || ":"")+c.replace(/\r+/g," | ").trim();
+    log("Check ("+tx+"): "+c.replace(/\r+/g," | ").trim());
+    if(!new RegExp(rx).test(hexOnly(c))){log("No reply from "+rx+" to 0100. Scanning anyway.","er");}
+    for(const [a,b] of set.ranges){for(let d=a;d<=b;d++){
       if(!probing||!elm)break outer;
-      const did=d.toString(16).toUpperCase().padStart(4,"0");
-      const r=await q("22"+did,800);run.scanned++;
-      const v=mode22(r,did,set.rx);
-      if(v!=null){run.hits[did]=v;log("HIT "+set.name+" 22"+did+" → "+v);}
-      if(run.scanned%128===0){setDot("dObd","busy","PROBE "+Math.round(run.scanned*100/total)+"% · "+Object.keys(run.hits).length+" HITS","sObd");persist();}
-    }}
+      const did=d.toString(16).toUpperCase().padStart(w,"0");
+      const r=await q(svc+did,800);run.scanned++;
+      const v=mode22(r,did,rx,svc);
+      const key=(set.multi?(tx==="7E0"?"P":"T"):"")+(svc==="21"?"L":"")+did;
+      if(v!=null){run.hits[key]=v;log("HIT "+tx+" "+svc+did+" → "+v);}
+      if(run.scanned%128===0){setDot("dObd","busy","PROBE "+Math.round(run.scanned*100/(total*mods.length))+"% · "+Object.keys(run.hits).length+" HITS","sObd");persist();}
+    }}}
     run.done=probing;
   }catch(e){log("Probe error: "+e.message,"er");}
   try{await q("ATH0");await q("ATSH7DF");}catch(e){}
@@ -359,7 +369,11 @@ let watching=false,watchDids=[],watchIdx=0;
 function watchList(){
   const m=new Map();const add=(tx,rx,did)=>{const key=(tx==="7E0"?"P":"T")+did;m.set(key,{tx,rx,did,key});};
   for(const d of TCM_FOUND.concat(TCM_LONG))add("7E1","7E9",d);
-  for(const r of probes){const tx=r.target||"7E1",rx=tx==="7E0"?"7E8":"7E9";for(const k of Object.keys(r.hits||{}))add(tx,rx,k);}
+  for(const r of probes)for(const k of Object.keys(r.hits||{})){
+    // keys: "1018" (module from r.target), or "T"/"P" + optional "L" (service 21) + id
+    let tx=r.target||"7E1",id=k;const m=/^([TP])(L?)(\w+)$/.exec(k);
+    if(m){tx=m[1]==="P"?"7E0":"7E1";id=(m[2]?"L":"")+m[3];}
+    add(tx,tx==="7E0"?"7E8":"7E9",id);}
   return [...m.values()].sort((a,b)=>a.key<b.key?-1:1);
 }
 async function watchStep(){
@@ -367,7 +381,8 @@ async function watchStep(){
   try{await q("ATH1");
     for(let i=0;i<10&&watching;i++){const w=watchDids[watchIdx++%watchDids.length];
       if(hdr!==w.tx){await q("ATSH"+w.tx);hdr=w.tx;}
-      const r=await q("22"+w.did,800);const v=mode22(r,w.did,w.rx);if(v!=null)live[w.key]=v;}
+      const svc=w.did[0]==="L"?"21":"22",id=svc==="21"?w.did.slice(1):w.did;
+      const r=await q(svc+id,800);const v=mode22(r,id,w.rx,svc);if(v!=null)live[w.key]=v;}
   }catch(e){log("Watch error: "+e.message,"er");}
   try{await q("ATH0");await q("ATSH7DF");}catch(e){}
   if(watchIdx%watchDids.length<10)setDot("dObd","on","OBD: LIVE + WATCH · "+watchDids.length+" IDs","sObd");

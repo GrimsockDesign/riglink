@@ -81,6 +81,7 @@ All dates 2026. Versions match the build label on the SYS screen.
 - WATCH TCM drive (Dec 5): none of the 58 single-frame TCM IDs tracks the cluster's trans temp (55 → 179°F). 2103 and 2106 drop to zero at a stop, so they're speeds, not temperatures. Trans temp must be elsewhere.
 - PROBE now has a picker: PCM (7E0) 1000–2FFF, TCM 0000–0FFF + 3000–3FFF, or the original TCM 1000–2FFF.
 - Multi-frame replies are joined, so long records (up to ~100 bytes) are captured in full.
+- New quick probe: service 21 (older Chrysler read-by-local-ID, one byte, 00–FF) on both the TCM and PCM, about 2 minutes. Read-only.
 - WATCH reads the four long TCM records (1035, 1036, 213D, 213E) and every ID any probe found, on the PCM as well (stored as P<ID>).
 
 ## Phase 0 link test, update (Dec 3)
