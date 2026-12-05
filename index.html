@@ -27,6 +27,7 @@ header .brand{color:var(--rl-primary);font-size:17px} header .brand b{color:var(
 .dot.err{background:var(--rl-danger)}
 .bar{display:flex;flex-wrap:wrap;gap:var(--rl-gap);padding:10px 0}
 button{font-family:inherit;font-size:14px;letter-spacing:.08em;min-height:var(--rl-touch);padding:0 16px;background:var(--rl-panel);color:var(--rl-primary);border:1px solid var(--rl-primary);cursor:pointer}
+select#probeSet{font-family:inherit;font-size:13px;min-height:var(--rl-touch);padding:0 8px;background:var(--rl-panel);color:var(--rl-primary);border:1px solid var(--rl-primary);max-width:280px}
 button.alt{color:var(--rl-link);border-color:var(--rl-link)}
 button.rec{color:var(--rl-danger);border-color:var(--rl-danger)}
 button:disabled{opacity:.35}
@@ -68,8 +69,13 @@ input.cmd{flex:1;min-width:160px}
   <button id="bRec" class="rec" disabled>START LOG</button>
   <button id="bExport" class="alt" disabled>EXPORT LOG</button>
   <button id="bDtc" disabled>READ CODES</button>
-  <button id="bProbe" disabled>PROBE TCM</button>
-  <button id="bWatch" disabled>WATCH TCM</button>
+  <select id="probeSet" title="What to probe">
+    <option value="pcm">PROBE PCM 1000–2FFF (~30 min)</option>
+    <option value="tcm2">PROBE TCM 0000–0FFF + 3000–3FFF (~30 min)</option>
+    <option value="tcm1">PROBE TCM 1000–2FFF (done Dec 3)</option>
+  </select>
+  <button id="bProbe" disabled>PROBE</button>
+  <button id="bWatch" disabled>WATCH</button>
   <button id="bDisc" disabled>DISCONNECT</button>
 </div>
 
@@ -293,31 +299,50 @@ function exportLog(){const blob=new Blob([JSON.stringify(buildExport())],{type:"
    and keeps the ones it answers. Run once cold and once warm; the byte that climbs with
    trans temperature is the one we want. Only Mode 22 reads are sent. */
 let probes=[],probing=false;
-let PROBE_RANGES=[[0x1000,0x1FFF],[0x2000,0x2FFF]];
+// Probe sets: module (request header, reply header) and ID ranges.
+const PROBE_SETS={
+  pcm:{name:"PCM",tx:"7E0",rx:"7E8",ranges:[[0x1000,0x2FFF]]},
+  tcm2:{name:"TCM",tx:"7E1",rx:"7E9",ranges:[[0x0000,0x0FFF],[0x3000,0x3FFF]]},
+  tcm1:{name:"TCM",tx:"7E1",rx:"7E9",ranges:[[0x1000,0x2FFF]]},
+};
+// Join a Mode 22 reply that may span several CAN frames (headers on). Returns the payload after "62"+did, or null.
+function mode22(r,did,rx){
+  let data="",len=null;
+  for(const line of hexOnly(r).split(/[\r\n]+/)){
+    const l=line.replace(/[^0-9A-F]/g,"");if(!l.startsWith(rx))continue;
+    const pci=l[3];
+    if(pci==="0"){len=parseInt(l[4],16);data=l.slice(5);}
+    else if(pci==="1"){len=parseInt(l.slice(4,7),16);data=l.slice(7);}
+    else if(pci==="2")data+=l.slice(5);
+  }
+  if(len!=null)data=data.slice(0,len*2);
+  return data.startsWith("62"+did)?data.slice(6):null;
+}
 async function probeTcm(){
   if(probing){probing=false;$("bProbe").textContent="STOPPING…";return;}
-  probing=true;$("bProbe").textContent="STOP PROBE";
+  const set=PROBE_SETS[$("probeSet").value]||PROBE_SETS.pcm;
+  probing=true;$("bProbe").textContent="STOP PROBE";$("probeSet").disabled=true;
   const was=polling;polling=false;await busy;
-  const run={t:new Date().toISOString(),coolant:live["05"],iat:live["0F"],ambient:live["46"],runtime:live["1F"],target:"7E1",check:null,hits:{},scanned:0,done:false};
+  const run={t:new Date().toISOString(),coolant:live["05"],iat:live["0F"],ambient:live["46"],runtime:live["1F"],target:set.tx,module:set.name,check:null,hits:{},scanned:0,done:false};
   probes.push(run);
-  const total=PROBE_RANGES.reduce((a,[x,y])=>a+y-x+1,0);
+  const total=set.ranges.reduce((a,[x,y])=>a+y-x+1,0);
   try{
-    await q("ATH1");await q("ATSH7E1");
+    await q("ATH1");await q("ATSH"+set.tx);
     const c=await q("0100",3000);run.check=c.replace(/\r+/g," | ").trim();
-    log("TCM check (7E1): "+run.check);
-    if(!/7E9/.test(hexOnly(c))){log("No reply from 7E9 to 0100. Scanning anyway; replies will show which module answered.","er");}
-    outer:for(const [a,b] of PROBE_RANGES){for(let d=a;d<=b;d++){
+    log(set.name+" check ("+set.tx+"): "+run.check);
+    if(!new RegExp(set.rx).test(hexOnly(c))){log("No reply from "+set.rx+" to 0100. Scanning anyway.","er");}
+    outer:for(const [a,b] of set.ranges){for(let d=a;d<=b;d++){
       if(!probing||!elm)break outer;
       const did=d.toString(16).toUpperCase().padStart(4,"0");
       const r=await q("22"+did,800);run.scanned++;
-      const h=hexOnly(r).replace(/[\r\n]/g,"");const i=h.indexOf("62"+did);
-      if(i>-1){run.hits[did]=h.slice(i+6);log("HIT 22"+did+" → "+run.hits[did]);}
+      const v=mode22(r,did,set.rx);
+      if(v!=null){run.hits[did]=v;log("HIT "+set.name+" 22"+did+" → "+v);}
       if(run.scanned%128===0){setDot("dObd","busy","PROBE "+Math.round(run.scanned*100/total)+"% · "+Object.keys(run.hits).length+" HITS","sObd");persist();}
     }}
     run.done=probing;
   }catch(e){log("Probe error: "+e.message,"er");}
   try{await q("ATH0");await q("ATSH7DF");}catch(e){}
-  probing=false;$("bProbe").textContent="PROBE TCM";$("bExport").disabled=false;
+  probing=false;$("bProbe").textContent="PROBE";$("probeSet").disabled=false;$("bExport").disabled=false;
   log("Probe "+(run.done?"finished":"stopped")+": "+run.scanned+" IDs, "+Object.keys(run.hits).length+" answered. Export to send it over.");
   setDot("dObd","on","OBD: LIVE · "+(elm?elm.name:""),"sObd");persist();
   if(was&&elm)pollLoop();
@@ -327,24 +352,34 @@ async function probeTcm(){
    Each answered ID is stored in the drive samples as "T<ID>" (raw hex), so a drive from cold shows which one
    climbs like a transmission temperature. Read-only Mode 22, same as the probe. */
 const TCM_FOUND=["1018","1019","101A","101B","101D","101E","101F","1024","1025","1026","1027","1028","1029","102A","102B","102D","102E","102F","1032","1037","1038","1039","2102","2103","2105","2106","210D","2112","2114","211B","211C","211D","211E","211F","2120","2121","2122","2123","2124","2125","2126","2127","2128","2129","212A","212B","212C","212D","212E","212F","2130","2131","213B","213C","2B1B","2B1C","2B1D","2B1E"];
+// Multi-frame TCM records (up to ~100 bytes each): a temperature can hide inside one of these.
+const TCM_LONG=["1035","1036","213D","213E"];
 let watching=false,watchDids=[],watchIdx=0;
-function watchList(){const set=new Set(TCM_FOUND);for(const r of probes)for(const [k,v] of Object.entries(r.hits||{}))if(v.length<=8)set.add(k);return [...set].sort();}
+// Each entry: {tx, rx, did, key}. TCM values are stored as "T<ID>", PCM as "P<ID>".
+function watchList(){
+  const m=new Map();const add=(tx,rx,did)=>{const key=(tx==="7E0"?"P":"T")+did;m.set(key,{tx,rx,did,key});};
+  for(const d of TCM_FOUND.concat(TCM_LONG))add("7E1","7E9",d);
+  for(const r of probes){const tx=r.target||"7E1",rx=tx==="7E0"?"7E8":"7E9";for(const k of Object.keys(r.hits||{}))add(tx,rx,k);}
+  return [...m.values()].sort((a,b)=>a.key<b.key?-1:1);
+}
 async function watchStep(){
-  try{await q("ATSH7E1");
-    for(let i=0;i<10&&watching;i++){const did=watchDids[watchIdx++%watchDids.length];const r=await q("22"+did,800);
-      const h=hexOnly(r).replace(/[\r\n]/g,"");const j=h.indexOf("62"+did);if(j>-1)live["T"+did]=h.slice(j+6,j+14);}
+  let hdr=null;
+  try{await q("ATH1");
+    for(let i=0;i<10&&watching;i++){const w=watchDids[watchIdx++%watchDids.length];
+      if(hdr!==w.tx){await q("ATSH"+w.tx);hdr=w.tx;}
+      const r=await q("22"+w.did,800);const v=mode22(r,w.did,w.rx);if(v!=null)live[w.key]=v;}
   }catch(e){log("Watch error: "+e.message,"er");}
-  try{await q("ATSH7DF");}catch(e){}
-  if(watchIdx%watchDids.length<10)setDot("dObd","on","OBD: LIVE + TCM WATCH · "+watchDids.length+" IDs","sObd");
+  try{await q("ATH0");await q("ATSH7DF");}catch(e){}
+  if(watchIdx%watchDids.length<10)setDot("dObd","on","OBD: LIVE + WATCH · "+watchDids.length+" IDs","sObd");
 }
 $("bWatch").onclick=()=>{watching=!watching;if(watching){watchDids=watchList();watchIdx=0;if(!recording)$("bRec").click();
-    $("bWatch").textContent="STOP WATCH";log("Watching "+watchDids.length+" TCM IDs alongside the gauges. Drive from cold if you can, then EXPORT LOG.");}
-  else{$("bWatch").textContent="WATCH TCM";setDot("dObd","on","OBD: LIVE · "+(elm?elm.name:""),"sObd");log("TCM watch stopped.");persist();}};
+    $("bWatch").textContent="STOP WATCH";log("Watching "+watchDids.length+" IDs (TCM"+(watchDids.some(w=>w.tx==="7E0")?" + PCM":"")+") alongside the gauges. Drive from cold if you can, then EXPORT LOG.");}
+  else{$("bWatch").textContent="WATCH";setDot("dObd","on","OBD: LIVE · "+(elm?elm.name:""),"sObd");log("TCM watch stopped.");persist();}};
 
 /* ---------- UI wiring ---------- */
 function onConnected(){["bRec","bDtc","bDisc","bSend","bProbe","bWatch"].forEach(i=>$(i).disabled=false);$("bConnect").disabled=true;$("bDemo").disabled=true;
   if(!recording)$("bRec").click();log("Logging started automatically. Tap STOP LOG to pause.");}
-function onDisconnected(){polling=false;elm=null;setDot("dObd","err","OBD: DISCONNECTED","sObd");["bDtc","bDisc","bSend","bProbe","bWatch"].forEach(i=>$(i).disabled=true);watching=false;$("bWatch").textContent="WATCH TCM";$("bConnect").disabled=false;$("bDemo").disabled=false;}
+function onDisconnected(){polling=false;elm=null;setDot("dObd","err","OBD: DISCONNECTED","sObd");["bDtc","bDisc","bSend","bProbe","bWatch"].forEach(i=>$(i).disabled=true);watching=false;$("bWatch").textContent="WATCH";$("bConnect").disabled=false;$("bDemo").disabled=false;}
 async function start(transport){
   try{elm=transport;await elm.connect();onConnected();startGps();keepAwake();await init();pollLoop();}
   catch(e){log("Connect failed: "+e.message,"er");setDot("dObd","err","OBD: "+(e.name==="NotFoundError"?"NO DEVICE PICKED":"ERROR"),"sObd");elm=null;}

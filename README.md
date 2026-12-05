@@ -62,7 +62,7 @@ Done: all six dash screens (on the demo simulator), installable app, Phase 0 lin
 
 Next up:
 
-1. **WATCH TCM drive** to confirm trans temp. On the Phase 0 page, connect, tap **WATCH TCM** (not PROBE), and drive 20–30 minutes from cold. Note the cluster's trans temp 3–4 times with the time. Leading candidate: ID 2103 on the TCM, raw ÷ 64 = °C (about 143°F after idle, 176°F mid-climb on earlier runs).
+1. **Find trans temp.** The Dec 5 WATCH drive ruled out the 58 single-frame TCM IDs. Next: on the Phase 0 page, pick **PROBE PCM 1000–2FFF** and run it parked with the engine on (about 30 minutes). Then a WATCH drive from cold, noting the cluster's trans temp, oil temp and oil pressure 3–4 times with the time. The PCM probe should also turn up oil temp and oil pressure. If trans temp isn't there, try **PROBE TCM 0000–0FFF + 3000–3FFF**.
 2. **Phase 1:** swap the simulator for the live CX in `dash/`, with trans temp from step 1.
    - **Seamless connect:** filter the Bluetooth picker to OBDLink adapters only (no scrolling); a RIG//LINK logo boot screen while disconnected, where one tap connects and unlocks RAVEN's voice; auto-reconnect when the CX powers up while the app stays open (tablet kept on in the truck), with a "Welcome back, Commander" greeting; reconnect to the remembered adapter after a restart where Chrome supports it (check on the Lenovo), else one tap on the logo.
 
