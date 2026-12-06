@@ -77,6 +77,11 @@ All dates 2026. Versions match the build label on the SYS screen.
 ## dash v0.1 (Dec 2)
 - DASH screen with the demo drive simulator, 7-segment speed, RPM ladder, gauges and sparklines, tire pressures, local alert rules, chimes, RAVEN footer with local responses, SYS settings and theme tokens.
 
+## Phase 0 link test, update (Dec 6)
+- Dec 6 WATCH drive decoded from broadcast CAN against the cluster: coolant = message 180 byte 1, minus 40 = °C (confirmed against the OBD coolant reading); oil pressure = 2A0 byte 2 × 4 kPa (55/56/38/39 psi against the cluster's 56/53/38/39); oil temp = 2A0 byte 3, minus 40 = °C (matched 190 and 192°F; the cold-start note didn't match); trans temp = most likely 310 byte 6 (the only value shaped like the trans warm-up, 42 → 174), scale estimated at about 0.48 × raw − 13.4 °C, to be confirmed.
+- CAN DECODE panel shows these four live during WATCH, and they're read every step.
+- MARK: type what the cluster shows and tap MARK; the exact time and raw bytes are saved in the export (`marks`).
+
 ## Phase 0 link test, update (Dec 5)
 - WATCH TCM drive (Dec 5): none of the 58 single-frame TCM IDs tracks the cluster's trans temp (55 → 179°F). 2103 and 2106 drop to zero at a stop, so they're speeds, not temperatures. Trans temp must be elsewhere.
 - PROBE now has a picker: PCM (7E0) 1000–2FFF, TCM 0000–0FFF + 3000–3FFF, or the original TCM 1000–2FFF.

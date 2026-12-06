@@ -83,6 +83,24 @@ input.cmd{flex:1;min-width:160px}
 
 <div class="tiles" id="tiles"></div>
 
+<section id="decodeSec">
+  <h2>CAN DECODE (CANDIDATES FROM THE DEC 6 DRIVE) · COMPARE WITH THE CLUSTER</h2>
+  <div class="tiles">
+    <div class="tile"><span class="l">COOLANT · CAN 180</span><span class="v" id="dCool">--</span><span class="u">°F · confirmed</span></div>
+    <div class="tile"><span class="l">OIL TEMP? · CAN 2A0</span><span class="v" id="dOilT">--</span><span class="u">°F</span></div>
+    <div class="tile"><span class="l">OIL PRESS? · CAN 2A0</span><span class="v" id="dOilP">--</span><span class="u">psi</span></div>
+    <div class="tile"><span class="l">TRANS? · CAN 310</span><span class="v" id="dTrans">--</span><span class="u" id="dTransRaw">°F (estimate) · raw --</span></div>
+  </div>
+  <div class="row" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center">
+    <span>CLUSTER NOW:</span>
+    <input id="mTrans" inputmode="numeric" placeholder="trans °F" style="width:110px">
+    <input id="mOilT" inputmode="numeric" placeholder="oil °F" style="width:100px">
+    <input id="mOilP" inputmode="numeric" placeholder="oil psi" style="width:100px">
+    <button id="bMark" disabled>MARK</button>
+    <span class="hint" id="mStat">Parked or stopped: type what the cluster shows, tap MARK. Each mark saves the exact time and the raw CAN bytes.</span>
+  </div>
+</section>
+
 <section>
   <h2>VEHICLE + ADAPTER</h2>
   <div class="kv" id="info"><span>STATUS</span><span>Tap CONNECT CX (or DEMO MODE to try it without the truck).</span></div>
@@ -187,7 +205,7 @@ class SimElm{
     if(c==="ATZ")return "\r\rELM327 v1.4b\r";
     if(c==="ATI")return "ELM327 v1.4b";
     if(c==="STI")return "STN2255 v5.10.3 (sim)";
-    if(c==="STM"){const tt=this.hex(Math.round(60+(Date.now()-this.t0)/60000+40));return "TIMEOUT:342014A"+tt+"000000\r2D0"+"8800FF\r";}
+    if(c==="STM"){const tt=this.hex(Math.round(60+(Date.now()-this.t0)/60000+40));const m=Math.min(174,42+(Date.now()-this.t0)/2000|0).toString(16).toUpperCase().padStart(2,"0");return "TIMEOUT:342014A"+tt+"000000\r2D0"+"8800FF\r1800089000000000000\r2A02000603E00E22203\r310007500001BF3"+m+"07\r";}
     if(c.startsWith("ST")||c==="")return "OK";
     if(c==="ATRV")return volts.toFixed(1)+"V";
     if(c==="ATDPN")return "A6";
@@ -288,11 +306,11 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 let db=null;
 function openDb(){return new Promise(res=>{try{const r=indexedDB.open("riglink-p0",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>{db=r.result;res(db);};r.onerror=()=>res(null);}catch(e){res(null);}});}
 function persist(){if(!db)return;try{const tx=db.transaction("kv","readwrite");tx.objectStore("kv").put(buildExport(),"current");}catch(e){}}
-async function restore(){await openDb();if(!db)return;try{const tx=db.transaction("kv","readonly");const r=tx.objectStore("kv").get("current");r.onsuccess=()=>{const d=r.result;if(d&&d.samples&&d.samples.length){samples=d.samples;probes=d.probes||[];sniffs=d.sniffs||[];longLog=d.longLog||[];if(sniffs.length)sniffIds=Object.keys(sniffs[sniffs.length-1].ids).sort();Object.assign(meta,d.meta||{});obdMiles=d.obdMiles||0;gpsMiles=d.gpsMiles||0;
+async function restore(){await openDb();if(!db)return;try{const tx=db.transaction("kv","readonly");const r=tx.objectStore("kv").get("current");r.onsuccess=()=>{const d=r.result;if(d&&d.samples&&d.samples.length){samples=d.samples;probes=d.probes||[];sniffs=d.sniffs||[];longLog=d.longLog||[];marks=d.marks||[];if(sniffs.length)sniffIds=Object.keys(sniffs[sniffs.length-1].ids).sort();Object.assign(meta,d.meta||{});obdMiles=d.obdMiles||0;gpsMiles=d.gpsMiles||0;
   $("nSamp").textContent=samples.length;$("obdMi").textContent=obdMiles.toFixed(2);$("gpsMi").textContent=gpsMiles.toFixed(2);$("odoStart").value=d.odoStart||"";$("odoEnd").value=d.odoEnd||"";
   $("bExport").disabled=false;log("Restored "+samples.length+" samples from the last session. Export them before starting a new log.");}};}catch(e){}}
 
-function buildExport(){return {app:"RIG//LINK phase0",version:1,exported:new Date().toISOString(),recStart,meta,supported:[...supported],probes,sniffs,longLog,
+function buildExport(){return {app:"RIG//LINK phase0",version:1,exported:new Date().toISOString(),recStart,meta,supported:[...supported],probes,sniffs,longLog,marks,
   odoStart:$("odoStart").value,odoEnd:$("odoEnd").value,obdMiles,gpsMiles,samples,rawLog:rawLog.slice(-3000),ua:navigator.userAgent};}
 function exportLog(){const blob=new Blob([JSON.stringify(buildExport())],{type:"application/json"});const a=document.createElement("a");
   const stamp=new Date().toISOString().slice(0,16).replace(/[:T]/g,"-");a.href=URL.createObjectURL(blob);a.download="riglink-drive-"+stamp+".json";document.body.appendChild(a);a.click();
@@ -400,7 +418,26 @@ $("bWatch").onclick=()=>{watching=!watching;if(watching){watchDids=watchList();w
    Passive: the adapter only listens (CAN silent mode), it sends nothing on the bus.
    SNIFF CAN lists every 11-bit message ID heard at the OBD port, in 8 blocks of 256 IDs (~30 s).
    After a sniff, WATCH also records the latest frame of each ID it heard, as "C<ID>" (raw hex). */
-let sniffs=[],sniffIds=[],sniffIdx=0,sniffing=false;
+let sniffs=[],sniffIds=[],sniffIdx=0,sniffing=false,marks=[];
+// Candidates found on the Dec 6 drive. Read every WATCH step so the tiles stay fresh.
+const DECODE_IDS=["180","2A0","310"];
+const cByte=(id,i)=>{const v=live["C"+id];return v&&v.length>=2*i+2?parseInt(v.substr(2*i,2),16):null;};
+const c2f=c=>c*1.8+32;
+function showDecode(){
+  const cool=cByte("180",1),oilT=cByte("2A0",3),oilP=cByte("2A0",2),tr=cByte("310",6);
+  $("dCool").textContent=cool==null?"--":c2f(cool-40).toFixed(0);
+  $("dOilT").textContent=oilT==null?"--":c2f(oilT-40).toFixed(0);
+  $("dOilP").textContent=oilP==null?"--":(oilP*4*0.145038).toFixed(0);
+  $("dTrans").textContent=tr==null?"--":c2f(tr*0.48-13.4).toFixed(0);
+  $("dTransRaw").textContent="°F (estimate) · raw "+(tr==null?"--":tr);
+}
+$("bMark").onclick=()=>{
+  const n=id=>{const v=parseFloat($(id).value);return isNaN(v)?null:v;};
+  const m={t:Date.now(),trans:n("mTrans"),oilT:n("mOilT"),oilP:n("mOilP"),coolant:live["05"],spd:live["0D"],c180:live.C180,c2a0:live.C2A0,c310:live.C310};
+  marks.push(m);persist();
+  $("mStat").textContent="Marked "+new Date(m.t).toLocaleTimeString()+" ("+marks.length+" so far). Raw trans byte "+(cByte("310",6)??"--")+".";
+  ["mTrans","mOilT","mOilP"].forEach(i=>$(i).value="");
+};
 async function listen(ms,filters){
   await q("STFCP");for(const [pat,mask] of filters)await q("STFAP "+pat+","+mask);
   const r=await q("STM",ms);               // times out after ms with what was heard; the adapter keeps listening
@@ -431,17 +468,17 @@ async function sniffCan(){
 }
 // During WATCH: listen for the next 8 heard IDs for 0.7 s and keep each one's latest frame.
 async function sniffStep(){
-  if(!sniffIds.length)return;
-  const ids=[];for(let i=0;i<8&&i<sniffIds.length;i++)ids.push(sniffIds[sniffIdx++%sniffIds.length]);
+  const ids=DECODE_IDS.slice();const rest=sniffIds.filter(i=>!DECODE_IDS.includes(i));
+  for(let i=0;i<5&&i<rest.length;i++)ids.push(rest[sniffIdx++%rest.length]);
   try{await sniffSetup();const seen=await listen(700,ids.map(id=>[id,"7FF"]));
-    for(const [id,v] of Object.entries(seen))live["C"+id]=v.last;}
+    for(const [id,v] of Object.entries(seen))live["C"+id]=v.last;showDecode();}
   catch(e){log("Sniff watch error: "+e.message,"er");}
   await sniffRestore();
 }
 $("bSniff").onclick=sniffCan;
 
 /* ---------- UI wiring ---------- */
-function onConnected(){["bRec","bDtc","bDisc","bSend","bProbe","bWatch","bSniff"].forEach(i=>$(i).disabled=false);$("bConnect").disabled=true;$("bDemo").disabled=true;
+function onConnected(){["bRec","bDtc","bDisc","bSend","bProbe","bWatch","bSniff","bMark"].forEach(i=>$(i).disabled=false);$("bConnect").disabled=true;$("bDemo").disabled=true;
   if(!recording)$("bRec").click();log("Logging started automatically. Tap STOP LOG to pause.");}
 function onDisconnected(){polling=false;elm=null;setDot("dObd","err","OBD: DISCONNECTED","sObd");["bDtc","bDisc","bSend","bProbe","bWatch","bSniff"].forEach(i=>$(i).disabled=true);watching=false;$("bWatch").textContent="WATCH";$("bConnect").disabled=false;$("bDemo").disabled=false;}
 async function start(transport){
