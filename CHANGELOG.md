@@ -84,6 +84,8 @@ All dates 2026. Versions match the build label on the SYS screen.
 - New quick probe: service 21 (older Chrysler read-by-local-ID, one byte, 00–FF) on both the TCM and PCM, about 2 minutes. Read-only.
 - SNIFF CAN: listens (silent, sends nothing on the bus) for the messages the modules broadcast to each other and to the cluster, and lists every message ID heard at the OBD port (about 30 s). After a sniff, WATCH also records the latest frame of each one (stored as C<ID>), so trans temp, oil temp and oil pressure can be matched to the cluster on a drive.
 - WATCH also tries TCM ID B010.
+- First sniff (Dec 5): the OBD port carries broadcast traffic, 122 message IDs at idle, so the cluster's values should be readable directly. The PCM answers service 21 with about 110 data blocks; the TCM doesn't.
+- WATCH keeps long records (over 8 bytes) in a separate change log instead of every sample, so exports stay small. The sniff list survives a reload.
 - WATCH reads the four long TCM records (1035, 1036, 213D, 213E) and every ID any probe found, on the PCM as well (stored as P<ID>).
 
 ## Phase 0 link test, update (Dec 3)
