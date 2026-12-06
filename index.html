@@ -77,6 +77,7 @@ input.cmd{flex:1;min-width:160px}
   </select>
   <button id="bProbe" disabled>PROBE</button>
   <button id="bWatch" disabled>WATCH</button>
+  <button id="bSniff" disabled>SNIFF CAN</button>
   <button id="bDisc" disabled>DISCONNECT</button>
 </div>
 
@@ -186,6 +187,8 @@ class SimElm{
     if(c==="ATZ")return "\r\rELM327 v1.4b\r";
     if(c==="ATI")return "ELM327 v1.4b";
     if(c==="STI")return "STN2255 v5.10.3 (sim)";
+    if(c==="STM"){const tt=this.hex(Math.round(60+(Date.now()-this.t0)/60000+40));return "TIMEOUT:342014A"+tt+"000000\r2D0"+"8800FF\r";}
+    if(c.startsWith("ST")||c==="")return "OK";
     if(c==="ATRV")return volts.toFixed(1)+"V";
     if(c==="ATDPN")return "A6";
     if(c==="ATDP")return "AUTO, ISO 15765-4 (CAN 11/500)";
@@ -257,7 +260,7 @@ async function pollLoop(){polling=true;
     const list=ORDER.filter(p=>supported.has(p)&&(PIDS[p].fast||loopN%6===1));
     for(const p of list){if(!polling)break;try{const r=await q("01"+p);const b=bytesAfter(r,"41"+p);if(b&&b.length){const v=PIDS[p].f(b);live[p]=v;showVal(p,v);}}catch(e){log("Poll error: "+e.message,"er");polling=false;}}
     const now=Date.now();if(live["0D"]!=null){if(lastSpdT)obdMiles+=live["0D"]*((now-lastSpdT)/3600000);lastSpdT=now;$("obdMi").textContent=obdMiles.toFixed(2);}
-    if(watching)await watchStep();
+    if(watching){await watchStep();await sniffStep();}
     if(recording)snapshot();
     await new Promise(r=>setTimeout(r,50));}
 }
@@ -289,7 +292,7 @@ async function restore(){await openDb();if(!db)return;try{const tx=db.transactio
   $("nSamp").textContent=samples.length;$("obdMi").textContent=obdMiles.toFixed(2);$("gpsMi").textContent=gpsMiles.toFixed(2);$("odoStart").value=d.odoStart||"";$("odoEnd").value=d.odoEnd||"";
   $("bExport").disabled=false;log("Restored "+samples.length+" samples from the last session. Export them before starting a new log.");}};}catch(e){}}
 
-function buildExport(){return {app:"RIG//LINK phase0",version:1,exported:new Date().toISOString(),recStart,meta,supported:[...supported],probes,
+function buildExport(){return {app:"RIG//LINK phase0",version:1,exported:new Date().toISOString(),recStart,meta,supported:[...supported],probes,sniffs,
   odoStart:$("odoStart").value,odoEnd:$("odoEnd").value,obdMiles,gpsMiles,samples,rawLog:rawLog.slice(-3000),ua:navigator.userAgent};}
 function exportLog(){const blob=new Blob([JSON.stringify(buildExport())],{type:"application/json"});const a=document.createElement("a");
   const stamp=new Date().toISOString().slice(0,16).replace(/[:T]/g,"-");a.href=URL.createObjectURL(blob);a.download="riglink-drive-"+stamp+".json";document.body.appendChild(a);a.click();
@@ -363,7 +366,7 @@ async function probeTcm(){
    climbs like a transmission temperature. Read-only Mode 22, same as the probe. */
 const TCM_FOUND=["1018","1019","101A","101B","101D","101E","101F","1024","1025","1026","1027","1028","1029","102A","102B","102D","102E","102F","1032","1037","1038","1039","2102","2103","2105","2106","210D","2112","2114","211B","211C","211D","211E","211F","2120","2121","2122","2123","2124","2125","2126","2127","2128","2129","212A","212B","212C","212D","212E","212F","2130","2131","213B","213C","2B1B","2B1C","2B1D","2B1E"];
 // Multi-frame TCM records (up to ~100 bytes each): a temperature can hide inside one of these.
-const TCM_LONG=["1035","1036","213D","213E"];
+const TCM_LONG=["1035","1036","213D","213E","B010"]; // B010: a suggested trans temp ID outside the ranges probed
 let watching=false,watchDids=[],watchIdx=0;
 // Each entry: {tx, rx, did, key}. TCM values are stored as "T<ID>", PCM as "P<ID>".
 function watchList(){
@@ -391,10 +394,54 @@ $("bWatch").onclick=()=>{watching=!watching;if(watching){watchDids=watchList();w
     $("bWatch").textContent="STOP WATCH";log("Watching "+watchDids.length+" IDs (TCM"+(watchDids.some(w=>w.tx==="7E0")?" + PCM":"")+") alongside the gauges. Drive from cold if you can, then EXPORT LOG.");}
   else{$("bWatch").textContent="WATCH";setDot("dObd","on","OBD: LIVE · "+(elm?elm.name:""),"sObd");log("TCM watch stopped.");persist();}};
 
+/* ---------- CAN sniff: listen to the messages the modules broadcast to each other (and the cluster) ----------
+   Passive: the adapter only listens (CAN silent mode), it sends nothing on the bus.
+   SNIFF CAN lists every 11-bit message ID heard at the OBD port, in 8 blocks of 256 IDs (~30 s).
+   After a sniff, WATCH also records the latest frame of each ID it heard, as "C<ID>" (raw hex). */
+let sniffs=[],sniffIds=[],sniffIdx=0,sniffing=false;
+async function listen(ms,filters){
+  await q("STFCP");for(const [pat,mask] of filters)await q("STFAP "+pat+","+mask);
+  const r=await q("STM",ms);               // times out after ms with what was heard; the adapter keeps listening
+  await q("",1500);                        // a bare return stops the monitor and brings the prompt back
+  const seen={};
+  for(const line of r.replace(/^TIMEOUT:/,"").toUpperCase().split(/[\r\n]+/)){const l=line.replace(/\s/g,"");
+    if(/^[0-9A-F]{5,19}$/.test(l)){const id=l.slice(0,3),data=l.slice(3);(seen[id]=seen[id]||{n:0,last:""}).n++;seen[id].last=data;}}
+  return seen;
+}
+async function sniffSetup(){await q("ATCSM1");await q("ATH1");await q("ATS0");await q("ATCAF0");}
+async function sniffRestore(){try{await q("STFCP");await q("ATCAF1");await q("ATH0");await q("ATSH7DF");}catch(e){}}
+async function sniffCan(){
+  if(sniffing)return;sniffing=true;$("bSniff").disabled=true;
+  const was=polling;polling=false;await busy;
+  const run={t:new Date().toISOString(),coolant:live["05"],rpm:live["0C"],ids:{}};sniffs.push(run);
+  try{await sniffSetup();
+    for(let b=0;b<8;b++){
+      setDot("dObd","busy","SNIFF "+(b+1)+"/8 · "+Object.keys(run.ids).length+" IDS","sObd");
+      const seen=await listen(3500,[[(b*256).toString(16).toUpperCase().padStart(3,"0"),"700"]]);
+      Object.assign(run.ids,seen);}
+  }catch(e){log("Sniff error: "+e.message,"er");}
+  await sniffRestore();
+  sniffIds=Object.keys(run.ids).sort();sniffIdx=0;
+  log("Sniff heard "+sniffIds.length+" message IDs"+(sniffIds.length?": "+sniffIds.join(" "):". The OBD port may be behind a gateway that passes no broadcast traffic.")+". WATCH will now record them too.");
+  sniffing=false;$("bSniff").disabled=false;persist();
+  setDot("dObd","on","OBD: LIVE · "+(elm?elm.name:""),"sObd");
+  if(was&&elm)pollLoop();
+}
+// During WATCH: listen for the next 8 heard IDs for 0.7 s and keep each one's latest frame.
+async function sniffStep(){
+  if(!sniffIds.length)return;
+  const ids=[];for(let i=0;i<8&&i<sniffIds.length;i++)ids.push(sniffIds[sniffIdx++%sniffIds.length]);
+  try{await sniffSetup();const seen=await listen(700,ids.map(id=>[id,"7FF"]));
+    for(const [id,v] of Object.entries(seen))live["C"+id]=v.last;}
+  catch(e){log("Sniff watch error: "+e.message,"er");}
+  await sniffRestore();
+}
+$("bSniff").onclick=sniffCan;
+
 /* ---------- UI wiring ---------- */
-function onConnected(){["bRec","bDtc","bDisc","bSend","bProbe","bWatch"].forEach(i=>$(i).disabled=false);$("bConnect").disabled=true;$("bDemo").disabled=true;
+function onConnected(){["bRec","bDtc","bDisc","bSend","bProbe","bWatch","bSniff"].forEach(i=>$(i).disabled=false);$("bConnect").disabled=true;$("bDemo").disabled=true;
   if(!recording)$("bRec").click();log("Logging started automatically. Tap STOP LOG to pause.");}
-function onDisconnected(){polling=false;elm=null;setDot("dObd","err","OBD: DISCONNECTED","sObd");["bDtc","bDisc","bSend","bProbe","bWatch"].forEach(i=>$(i).disabled=true);watching=false;$("bWatch").textContent="WATCH";$("bConnect").disabled=false;$("bDemo").disabled=false;}
+function onDisconnected(){polling=false;elm=null;setDot("dObd","err","OBD: DISCONNECTED","sObd");["bDtc","bDisc","bSend","bProbe","bWatch","bSniff"].forEach(i=>$(i).disabled=true);watching=false;$("bWatch").textContent="WATCH";$("bConnect").disabled=false;$("bDemo").disabled=false;}
 async function start(transport){
   try{elm=transport;await elm.connect();onConnected();startGps();keepAwake();await init();pollLoop();}
   catch(e){log("Connect failed: "+e.message,"er");setDot("dObd","err","OBD: "+(e.name==="NotFoundError"?"NO DEVICE PICKED":"ERROR"),"sObd");elm=null;}

@@ -82,6 +82,8 @@ All dates 2026. Versions match the build label on the SYS screen.
 - PROBE now has a picker: PCM (7E0) 1000–2FFF, TCM 0000–0FFF + 3000–3FFF, or the original TCM 1000–2FFF.
 - Multi-frame replies are joined, so long records (up to ~100 bytes) are captured in full.
 - New quick probe: service 21 (older Chrysler read-by-local-ID, one byte, 00–FF) on both the TCM and PCM, about 2 minutes. Read-only.
+- SNIFF CAN: listens (silent, sends nothing on the bus) for the messages the modules broadcast to each other and to the cluster, and lists every message ID heard at the OBD port (about 30 s). After a sniff, WATCH also records the latest frame of each one (stored as C<ID>), so trans temp, oil temp and oil pressure can be matched to the cluster on a drive.
+- WATCH also tries TCM ID B010.
 - WATCH reads the four long TCM records (1035, 1036, 213D, 213E) and every ID any probe found, on the PCM as well (stored as P<ID>).
 
 ## Phase 0 link test, update (Dec 3)
