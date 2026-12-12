@@ -70,7 +70,7 @@
           </div>
           <div class="note" id="tpNote">37&quot; &middot; BASE 40</div>
         </div>
-        <div class="tile g" data-k="iat"></div>
+        <div class="tile g" data-k="oilp"></div>
         <div class="tile g" data-k="oil"></div>
       </div>
 
@@ -99,8 +99,10 @@
         <div class="sys-card"><div class="lbl">NIGHT MODE</div><div class="seg-btns" id="nightBtns"><button data-night="0">OFF</button><button data-night="1">ON</button></div></div>
         <div class="sys-card"><div class="lbl">SCANLINES</div><div class="seg-btns" id="scanBtns"><button data-scan="0">OFF</button><button data-scan=".22">LOW</button><button data-scan=".4">HIGH</button></div></div>
         <div class="sys-card"><div class="lbl">AUDIO</div><div class="seg-btns"><button id="testWarn">TEST WARN</button><button id="testDanger">TEST DANGER</button><button id="testMsg" class="link">TEST MSG</button></div></div>
-        <div class="sys-card"><div class="lbl">DATA SOURCE</div><div class="seg-btns"><button class="on">DEMO DRIVE</button><button disabled>OBDLINK CX</button></div><p class="hint">Live adapter hookup joins the dash after the Phase 0 drive test.</p></div>
-        <div class="sys-card"><div class="lbl">BUILD</div><p class="hint mono">dash v0.9.3 &middot; theme tokens in theme.css</p></div>
+        <div class="sys-card"><div class="lbl">DATA SOURCE</div><div class="seg-btns" id="srcBtns"><button data-src="demo">DEMO DRIVE</button><button data-src="live" class="link">OBDLINK CX</button><button id="srcDisc">DISCONNECT</button></div>
+          <p class="hint" id="srcNote">Tap OBDLINK CX to connect. The tablet remembers the adapter and reconnects on its own while the app stays open.</p>
+          <div class="seg-btns"><button id="srcOther">PAIR A DIFFERENT ADAPTER</button></div></div>
+        <div class="sys-card"><div class="lbl">BUILD</div><p class="hint mono">dash v1.0 &middot; theme tokens in theme.css</p></div>
         <div class="sys-card rv"><div class="lbl">RAVEN LINK &middot; REAL-TIME ADVISORY VEHICLE ENGINE NETWORK</div>
           <label class="fl">WORKER URL<input id="rvUrl" inputmode="url" autocomplete="off" placeholder="https://raven.<you>.workers.dev"></label>
           <label class="fl">DEVICE TOKEN<input id="rvToken" type="password" autocomplete="off" placeholder="paste device token"></label>
@@ -131,6 +133,15 @@
     <div class="d-h"><span>RAVEN &middot; <span class="acro"><b>R</b>EAL-TIME <b>A</b>DVISORY <b>V</b>EHICLE <b>E</b>NGINE <b>N</b>ETWORK</span></span><button id="drawerClose">CLOSE</button></div>
     <div class="d-body" id="drawerBody"></div>
     <div class="d-in"><input id="aiInput" placeholder="Ask RAVEN about the truck…" autocomplete="off"><button id="aiSend">SEND</button></div>
+  </div>
+
+  <!-- boot screen: one tap links the CX and wakes RAVEN -->
+  <div class="boot" id="boot">
+    <div class="b-logo">RIG<b>//</b>LINK</div>
+    <div class="b-sub">R.A.V.E.N. &middot; REAL-TIME ADVISORY VEHICLE ENGINE NETWORK</div>
+    <button class="b-go" id="bootGo">TAP TO CONNECT</button>
+    <div class="b-st" id="bootSt">OBDLINK CX &middot; STANDING BY</div>
+    <button class="b-demo" id="bootDemo">DEMO DRIVE</button>
   </div>
 
   <div class="scan" aria-hidden="true"></div>

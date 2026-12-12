@@ -1,4 +1,5 @@
 import { DemoDrive } from "./sim.js";
+import { ObdLink, BleTransport } from "./obd.js";
 import { initDiag } from "./diag.js";
 import { initMaint } from "./maint.js";
 import { initPretrip } from "./pretrip.js";
@@ -69,7 +70,7 @@ const GAUGES = {
   cool:  { label: "COOLANT",    unit: "°F", min: 100, max: 260, warn: 225, danger: 240 },
   volts: { label: "BATTERY",    unit: "V",  min: 10,  max: 16,  lowWarn: 12.8, lowDanger: 12.0, dec: 1 },
   fuel:  { label: "FUEL",       unit: "%",  min: 0,   max: 100, lowWarn: 15, lowDanger: 7 },
-  iat:   { label: "INTAKE AIR", unit: "°F", min: 0,   max: 200 },
+  oilp:  { label: "OIL PRESS",  unit: "PSI", min: 0,  max: 80,  lowWarn: 12, lowDanger: 6, runOnly: true },
   oil:   { label: "OIL TEMP",   unit: "°F", min: 100, max: 300, warn: 250, danger: 270 },
 };
 const HIST = 150;
@@ -108,12 +109,16 @@ function drawSpark(g) {
   ctx.lineTo(((pts.length - 1) / (HIST - 1)) * w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.globalAlpha = .12; ctx.fillStyle = col; ctx.fill();
   const lx = ((pts.length - 1) / (HIST - 1)) * w, ly = y(pts[pts.length - 1].v); ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(lx, ly, 3, 0, 7); ctx.fill();
 }
-function updateGauge(k, v, simT) {
+function updateGauge(k, v, simT, running = true) {
   const g = GAUGES[k]; const el = g.el;
+  if (v == null || !Number.isFinite(v)) { // no reading (engine off, link down): blank, no alerts
+    $(".val", el).textContent = "--"; $(".bar b", el).style.width = "0%"; el.classList.remove("warn", "danger");
+    $(".state", el).textContent = "NO DATA"; $(".note", el).textContent = src === "live" ? "WAITING FOR THE TRUCK" : ""; g.level = 0; return;
+  }
   g.hist.push({ v, t: simT }); if (g.hist.length > HIST) g.hist.shift();
   $(".val", el).textContent = v.toFixed(g.dec || 0);
   const pct = Math.max(0, Math.min(100, (v - g.min) / (g.max - g.min) * 100)); $(".bar b", el).style.width = pct + "%";
-  const lv = level(g, v); const slope = g.rate ? slopePerMin(g) : 0;
+  const lv = g.runOnly && !running ? 0 : level(g, v); const slope = g.rate ? slopePerMin(g) : 0;
   el.classList.toggle("warn", lv === 1); el.classList.toggle("danger", lv === 2);
   let state = ["NOMINAL", "WARNING", "DANGER"][lv]; if (g.rate && slope > 4 && lv === 0 && v > 190) state = "RISING";
   $(".state", el).textContent = state;
@@ -122,8 +127,8 @@ function updateGauge(k, v, simT) {
   if (k === "cool") note = lv ? "WARN 225 · DANGER 240" : (v < 180 ? "WARMING UP" : "OPERATING TEMP");
   if (k === "volts") note = v >= 13.2 ? "CHARGING" : "NOT CHARGING";
   if (k === "fuel") note = "≈ " + Math.round(v / 100 * 26 * 12) + " MI RANGE";
-  if (k === "iat") note = "AMBIENT +" + Math.max(0, Math.round(v - 64)) + "°";
-  if (k === "oil") note = "DEMO DATA · MODE 22 ON RAM";
+  if (k === "oilp") note = !running ? "ENGINE OFF" : lv ? "LOW 12 · DANGER 6" : "CAN 2A0 · OK";
+  if (k === "oil") note = src === "live" ? "CAN 2A0 · WARN 250" : "DEMO DATA";
   $(".note", el).textContent = note;
   const prev = g.level; g.level = lv;
   if (lv > prev) raise(k, lv, v);
@@ -135,8 +140,8 @@ function updateGauge(k, v, simT) {
 const TIRE_BASE = 40; let tireLevel = 0;
 const TIRE_NAMES = ["LEFT-FRONT", "RIGHT-FRONT", "LEFT-REAR", "RIGHT-REAR"];
 // What RAVEN says for an alert: full (with the reading) and clip (no number, saved for offline).
-const SPOKEN = { trans: "Transmission temperature", cool: "Coolant temperature", volts: "Battery voltage", fuel: "Fuel", iat: "Intake air temperature", oil: "Oil temperature", tires: "Tire pressure" };
-const LOWISH = { volts: 1, fuel: 1, tires: 1 };
+const SPOKEN = { trans: "Transmission temperature", cool: "Coolant temperature", volts: "Battery voltage", fuel: "Fuel", oilp: "Oil pressure", oil: "Oil temperature", tires: "Tire pressure" };
+const LOWISH = { volts: 1, fuel: 1, tires: 1, oilp: 1 };
 function alertSpeech(k, lv, v, extra) {
   const g = GAUGES[k]; const head = lv === 2 ? "Danger." : "Warning.";
   const state = LOWISH[k] ? (lv === 2 ? "critically low" : "low") : (lv === 2 ? "critical" : "high");
@@ -147,6 +152,7 @@ function alertSpeech(k, lv, v, extra) {
 }
 const ALERT_CLIPS = () => Object.keys(ACTIONS).flatMap(k => [1, 2].map(lv => alertSpeech(k, lv, 0, "").clip));
 function updateTires(t) {
+  if (!t) { $$(".tp").forEach(el => { el.textContent = "--"; el.classList.remove("low"); }); $("#tpms").classList.remove("warn", "danger"); $("#tpNote").textContent = "NO TPMS ON THE OBD PORT"; tireLevel = 0; return; }
   let worst = -1, worstV = 99;
   $$(".tp").forEach((el, i) => { el.textContent = Math.round(t[i]); const low = t[i] < TIRE_BASE * 0.9; el.classList.toggle("low", low); if (low && t[i] < worstV) { worst = i; worstV = t[i]; } });
   const lv = worst < 0 ? 0 : (worstV < TIRE_BASE * 0.8 ? 2 : 1);
@@ -168,6 +174,8 @@ const ACTIONS = {
           ["Battery is draining fast.", "Find a safe stop while the engine still runs."]],
   fuel: [["Low fuel. Find the next fuel stop in onX."], ["Fuel critical. Stop and refuel or plan a recovery."]],
   oil: [["Oil is running hot. Lower gear, less load."], ["Pull over and let the engine idle down."]],
+  oilp: [["Oil pressure is low. Ease off and keep an eye on it.", "Check the oil level at the next stop."],
+         ["Shut the engine off as soon as it's safe.", "Check the oil level before restarting. Low pressure can ruin the engine in minutes."]],
   tires: [["Check for a puncture or a damaged bead at the next stop.", "Air up before more trail miles."],
           ["Stop soon. Running this low can break the bead on a 37.", "Air up or swap to the spare."]],
 };
@@ -239,8 +247,14 @@ $("#netToggle").onclick = () => {
   else if (!online()) say("Signal lost. Still tracking, logging and alerting locally.");
 };
 function setStatus() {
-  $("#stObd .dot").className = "dot link"; $("#stObd span").textContent = "OBD DEMO";
-  $("#stGps .dot").className = "dot link"; $("#stGps span").textContent = "GPS SIM";
+  const st = link?.state || "off", o = $("#stObd");
+  o.classList.toggle("relink", src === "live" && st === "reconnecting");
+  if (src !== "live") { $("#stObd .dot").className = "dot link"; $("#stObd span").textContent = "OBD DEMO"; }
+  else { $("#stObd .dot").className = "dot " + (st === "live" ? "on" : st === "noengine" ? "link" : "off");
+    $("#stObd span").textContent = { live: "OBD LIVE", noengine: "OBD · ENGINE OFF", connecting: "OBD LINKING", reconnecting: "OBD RELINKING", off: "OBD OFF" }[st]; }
+  $("#stGps .dot").className = "dot link"; $("#stGps span").textContent = src === "live" ? "GPS OFF" : "GPS SIM";
+  $("#stDemo").hidden = src === "live";
+  $$("#srcBtns button[data-src]").forEach(b => b.classList.toggle("on", b.dataset.src === src));
 }
 function clock() { const d = new Date(); $("#clock").textContent = d.toTimeString().slice(0, 5); }
 
@@ -259,6 +273,66 @@ $("#testMsg").onclick = () => { armAudio(); say("Test message. This is how RAVEN
 
 /* ---------------- demo controls ---------------- */
 const sim = new DemoDrive();
+
+/* ---------------- live OBDLink CX (Phase 1) ---------------- */
+let src = "demo", link = null, linkWait = null, hadLive = false;
+const bootSt = (t, er) => { const e = $("#bootSt"); e.textContent = t; e.classList.toggle("er", !!er); };
+function makeLink() {
+  if (link) return link;
+  link = new ObdLink({ transport: new BleTransport(), log: m => console.log("[obd]", m),
+    onState: (st, i) => {
+      setStatus();
+      if (st === "live" && i.reconnected) { say("Welcome back, Commander. Link restored.", "boot", true); if (greeted) voice.speak("Welcome back, Commander. Link restored."); }
+      if (st === "live" && !hadLive) { hadLive = true; setTimeout(() => diag.scanLive(true), 4000); }
+      if (st === "reconnecting" && i.n === 1) say("Lost the OBD link. Reconnecting on my own; gauges show -- until it's back.", "warn", true);
+      if (st === "live" && i.prev === "noengine") say("Engine's running. Gauges are live.", "", true);
+      if (st === "noengine") say("Adapter is up, but the truck isn't answering. Engine off? I'll pick it up when it starts.", "", true);
+      $("#srcNote").textContent = st === "live" ? `Live from ${i.name}. Trans, oil temp and oil pressure come from the truck's own CAN messages.` : $("#srcNote").textContent;
+    } });
+  return link;
+}
+async function pickOrRemembered(showAll) {
+  if (!showAll) { const devs = await BleTransport.remembered(); const d = devs.find(x => /obd/i.test(x.name || "")) || devs[0]; if (d) return d; }
+  return BleTransport.pick(showAll);
+}
+// Connect to the CX. Needs a tap the first time (Bluetooth picker); later the remembered adapter connects without one.
+async function goLive({ device, showAll } = {}) {
+  if (!BleTransport.supported()) { bootSt("NO BLUETOOTH IN THIS BROWSER · USE CHROME ON THE TABLET", true); return false; }
+  if (src !== "live") { src = "live"; resetGauges(); } makeLink(); setStatus();
+  const run = (async () => {
+    const d = device || await pickOrRemembered(showAll);
+    bootSt("LINKING TO " + (d.name || "ADAPTER").toUpperCase() + "…");
+    await link.connect(d); return true;
+  })();
+  linkWait = run.catch(() => false);
+  try { await run; bootSt("LINK UP · " + link.t.name.toUpperCase()); return true; }
+  catch (e) {
+    bootSt(e.name === "NotFoundError" ? "NO ADAPTER PICKED · TAP TO TRY AGAIN" : "LINK FAILED · " + e.message.toUpperCase(), true);
+    if (link.state === "connecting") link.set("off"); return false;
+  }
+}
+function goDemo() { if (link) link.close(); src = "demo"; resetGauges(); setStatus(); }
+// new data source: start the sparklines, rate of rise and alert levels fresh
+function resetGauges() { for (const k in GAUGES) { const g = GAUGES[k]; g.hist = []; g.level = 0; g.preWarned = false; } tripPeak = 0; }
+$("#bootGo").onclick = async () => {
+  if (src === "live" && link && ["live", "noengine"].includes(link.state)) { $("#boot").hidden = true; return; }
+  $("#bootGo").disabled = true; const ok = await goLive(); $("#bootGo").disabled = false;
+  if (ok) $("#boot").hidden = true;
+};
+$("#bootDemo").onclick = () => { goDemo(); $("#boot").hidden = true; };
+$$("#srcBtns button[data-src]").forEach(b => b.onclick = async () => { if (b.dataset.src === "demo") goDemo(); else if (!(link && ["live", "noengine", "connecting", "reconnecting"].includes(link.state))) await goLive(); setStatus(); });
+$("#srcDisc").onclick = () => { if (link) link.close(); setStatus(); };
+$("#srcOther").onclick = () => goLive({ showAll: true });
+// After a restart: if Chrome remembers the CX, link up straight away; the tap is then only needed for sound.
+(async () => {
+  if (!BleTransport.supported()) { bootSt("NO BLUETOOTH IN THIS BROWSER · DEMO ONLY", true); $("#bootGo").textContent = "START DEMO"; $("#bootGo").onclick = () => $("#bootDemo").click(); return; }
+  const devs = await BleTransport.remembered(); const d = devs.find(x => /obd/i.test(x.name || ""));
+  if (!d) return;
+  $("#bootGo").textContent = "TAP TO WAKE RAVEN";
+  goLive({ device: d });
+})();
+const EMPTY = { spd: null, rpm: null, load: null, trans: null, cool: null, volts: null, fuel: null, iat: null, oil: null, oilP: null };
+function liveSample() { return { ...EMPTY, ...link.sample(), tires: null, gear: "--", phase: "LIVE", simT: performance.now() / 1000 }; }
 $("#brand").onclick = () => { $("#demoCtl").hidden = !$("#demoCtl").hidden; };
 function markSpeed() { $$("#speedBtns button").forEach(b => b.classList.toggle("on", +b.dataset.x === sim.x)); }
 $$("#speedBtns button").forEach(b => b.onclick = () => { sim.x = +b.dataset.x; markSpeed(); });
@@ -267,7 +341,8 @@ $$("#jumpBtns button").forEach(b => b.onclick = () => { sim.jump(b.dataset.jump)
 /* ---------------- main loop ---------------- */
 let last = performance.now(), tripMi = 0, acc = 0, lastSample = null, diagAcc = 0, tripStart = Date.now(), tripPeak = 0, tripAlerts = 0;
 const maint = initMaint({ root: $(".view.maint"), say, chime });
-const diag = initDiag({ root: $(".view.diag"), getSample: () => lastSample, say, chime });
+const diag = initDiag({ root: $(".view.diag"), getSample: () => lastSample, say, chime,
+  liveLink: () => (src === "live" && link && link.state === "live" ? link : null) });
 const tripLog = initLog({ root: $(".view.log"), maint, say, chime,
   getTrip: () => ({ miles: tripMi, startedAt: tripStart, peakTrans: tripPeak, alerts: tripAlerts }),
   resetTrip: () => { tripMi = 0; tripStart = Date.now(); tripPeak = 0; tripAlerts = 0; } });
@@ -280,12 +355,13 @@ function ravenContext() {
     `Time: ${new Date().toLocaleString()}`,
     `Speed ${r(s.spd)} mph, RPM ${r(s.rpm)}, gear ${s.gear ?? "?"}, load ${r(s.load)}%`,
     `Trans ${r(s.trans)}°F (warn 220, danger 240), coolant ${r(s.cool)}°F, oil ${r(s.oil)}°F, intake ${r(s.iat)}°F`,
-    `Battery ${s.volts?.toFixed ? s.volts.toFixed(1) : "?"} V, fuel ${r(s.fuel)}%, tires ${(s.tires || []).map(r).join("/")} psi (LF/RF/LR/RR)`,
+    `Oil pressure ${r(s.oilP)} psi. Battery ${s.volts?.toFixed ? s.volts.toFixed(1) : "?"} V, fuel ${r(s.fuel)}%, tires ${s.tires ? s.tires.map(r).join("/") + " psi (LF/RF/LR/RR)" : "not available (no TPMS on the OBD port)"}`,
+    src === "live" ? `OBD link: ${link?.state}. "?" means no reading right now.` : "",
     `Trip: ${tripMi.toFixed(1)} mi, peak trans ${r(tripPeak)}°F, ${tripAlerts} alerts. Odometer ~${Math.round(maint.getOdo() + tripMi)}`,
     `Codes: stored ${c.stored.join(", ") || "none"}; pending ${c.pending.join(", ") || "none"}; MIL ${c.mil ? "on" : "off"}`,
     `Maintenance${m.sample ? " (SAMPLE data, baseline not imported)" : ""}: ${due.join("; ") || "nothing due"}`,
     `Open issues: ${(m.issues || []).map(i => i.item || i).join("; ") || "none"}`,
-  ].join("\n");
+  ].filter(Boolean).join("\n");
 }
 const raven = initRaven({ say, chime, online, getContext: ravenContext, onQueue: n => { ravenQ = n; updateNet(); },
   onAnswer: a => voice.speak(a),
@@ -304,22 +380,25 @@ setTimeout(() => voice.warmClips(ALERT_CLIPS()), 8000);
    Browsers only allow sound after the first tap, so RAVEN greets on the first touch.
    It checks the systems for real and names anything that isn't right (up to three things). */
 async function greet() {
+  if (src === "live" && linkWait) await Promise.race([linkWait, new Promise(r => setTimeout(r, 20000))]);
   const h = new Date().getHours();
   const hello = `Good ${h >= 4 && h < 12 ? "morning" : h < 17 ? "afternoon" : "evening"} Commander.`;
   const issues = [];
   const alerting = Object.entries(GAUGES).filter(([, g]) => g.level).sort((a, b) => b[1].level - a[1].level);
-  for (const [k, g] of alerting) issues.push(`${SPOKEN[k]} ${g.level === 2 ? "danger" : "warning"}, ${lastSample ? lastSample[k].toFixed(g.dec || 0) : "?"}${g.unit}.`);
+  const KEY = { oilp: "oilP" };
+  for (const [k, g] of alerting) { const v = lastSample?.[KEY[k] || k]; issues.push(`${SPOKEN[k]} ${g.level === 2 ? "danger" : "warning"}, ${v != null ? v.toFixed(g.dec || 0) : "?"}${g.unit}.`); }
+  if (src === "live" && !["live", "noengine"].includes(link?.state)) issues.push("No OBD link yet. Tap OBDLINK CX in SYS to connect.");
   if (tireLevel) issues.push(`Tire pressure ${tireLevel === 2 ? "danger" : "warning"}.`);
   if (!online()) issues.push("No signal. I'm running offline; local alerts are active.");
   else if (!raven.ready()) issues.push("My link isn't set up. Add it in SYS.");
   else { const hz = await raven.health(); if (!hz) issues.push("I can't reach my server. Local alerts are active."); else if (hz.maintenance) issues.push("My server is in maintenance mode. Local alerts are active."); else if ((prefs.voice || "tablet") === "raven" && !hz.voice) issues.push("My voice isn't set up on the server, so I'm using the tablet voice."); }
-  const demo = $("#stObd span").textContent.includes("DEMO");
+  const demo = src !== "live";
   const c = diag.getCodes(); const nCodes = demo ? 0 : c.stored.length + c.pending.length; // demo codes aren't the truck's
   if (nCodes) issues.push(`${nCodes} trouble code${nCodes > 1 ? "s" : ""} on file.`);
   const over = maint.getStatus().items.filter(i => i.st === "overdue").length;
   if (over) issues.push(`${over} service item${over > 1 ? "s" : ""} overdue.`);
   let msg;
-  if (!issues.length) msg = `${hello} All systems online and standing by.${demo ? " Running on demo data." : ""}`;
+  if (!issues.length) msg = `${hello} ${demo ? "" : "Link established. "}All systems online and standing by.${demo ? " Running on demo data." : ""}`;
   else msg = `${hello} ${demo ? "Demo data active. " : ""}${issues.slice(0, 3).join(" ")}${issues.length > 3 ? ` Plus ${issues.length - 3} more in the log.` : ""} Standing by.`;
   say(msg, issues.length ? "warn" : "boot", true); voice.speak(msg);
   if (issues.length > 3) issues.slice(3).forEach(i => say(i, "warn", true));
@@ -342,18 +421,18 @@ $("#rvForget").onclick = () => { raven.forget(); $("#rvStatus").textContent = "C
 const ODO0 = 148213;
 function frame(now) {
   const dt = Math.min(.25, (now - last) / 1000); last = now; acc += dt;
-  const s = sim.step(dt); lastSample = s; diagAcc += dt;
+  const s = src === "live" && link ? liveSample() : sim.step(dt); lastSample = s; diagAcc += dt;
   if (diagAcc >= .5) { diagAcc = 0; diag.update(!$(".view.diag").hidden); pretrip.update(!$(".view.pretrip").hidden); tripLog.update(!$(".view.log").hidden); }
-  tripMi += s.spd * (dt * sim.x) / 3600; if (s.trans > tripPeak) tripPeak = s.trans;
-  setSpeed(s.spd); setRpm(s.rpm);
+  tripMi += (s.spd || 0) * (dt * (src === "live" ? 1 : sim.x)) / 3600; if (s.trans > tripPeak) tripPeak = s.trans;
+  setSpeed(s.spd || 0); setRpm(s.rpm || 0);
   if (acc >= .25) { // tiles at 4 Hz
     acc = 0;
-    $("#gear").textContent = s.gear; $("#load").textContent = Math.round(s.load);
+    $("#gear").textContent = s.gear; $("#load").textContent = s.load == null ? "--" : Math.round(s.load);
     $("#odo").textContent = Math.floor(maint.getOdo() + tripMi).toLocaleString("en-US");
     $("#stTrip").textContent = `TRIP ${tripMi.toFixed(1)} MI`;
     $("#demoPhase").textContent = s.phase;
     updateGauge("trans", s.trans, s.simT); updateGauge("cool", s.cool, s.simT); updateGauge("volts", s.volts, s.simT);
-    updateGauge("fuel", s.fuel, s.simT); updateGauge("iat", s.iat, s.simT); updateGauge("oil", s.oil, s.simT);
+    updateGauge("fuel", s.fuel, s.simT); updateGauge("oilp", s.oilP, s.simT, s.rpm > 400); updateGauge("oil", s.oil, s.simT);
     updateTires(s.tires);
     for (const k in GAUGES) drawSpark(GAUGES[k]);
   }
@@ -362,9 +441,9 @@ function frame(now) {
 
 /* ---------------- boot ---------------- */
 applyPrefs(); setStatus(); updateNet(); clock(); setInterval(clock, 5000); markSpeed();
-$("#stDemo").hidden = false;
+setStatus();
 say("R.A.V.E.N. online · Real-time Advisory Vehicle Engine Network. Standing by.", "boot", true);
-setTimeout(() => { if (history.length < 2) say("Demo drive running. Tap RIG//LINK for demo controls, or tap here to talk to RAVEN.", "", true); }, 4200);
+setTimeout(() => { if (history.length < 2 && src === "demo") say("Demo drive running. Tap RIG//LINK for demo controls, or tap here to talk to RAVEN.", "", true); }, 4200);
 requestAnimationFrame(frame);
 async function wake() { try { if ("wakeLock" in navigator && document.visibilityState === "visible") await navigator.wakeLock.request("screen"); } catch {} }
 wake(); document.addEventListener("visibilitychange", wake);

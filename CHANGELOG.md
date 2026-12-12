@@ -2,6 +2,16 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v1.0: Phase 1, live OBDLink CX (Dec 12)
+- The dash reads the truck through the CX: speed, rpm, load, coolant, battery, fuel and intake air from standard PIDs, plus trans temp, oil temp and oil pressure from the truck's own CAN messages (310 byte 6, 2A0 bytes 3 and 2). Read-only.
+- Boot screen: TAP TO CONNECT links the CX and wakes RAVEN in one tap. The Bluetooth picker shows only OBDLink adapters (SYS has PAIR A DIFFERENT ADAPTER). If Chrome remembers the CX, it links up on launch and the tap only wakes RAVEN's voice.
+- Auto-reconnect while the app stays open: tries every 3 s for a minute, then every 10 s. RAVEN says "Welcome back, Commander. Link restored."
+- Engine off: the adapter stays linked, gauges show "--" (no alerts), and they come back when the engine starts. Any reading older than 10 s is blanked.
+- New OIL PRESS tile in place of intake air (low warning 12 psi, danger 6 psi, only with the engine running). Intake air stays in DIAG.
+- DIAG reads real stored/pending codes and readiness monitors from the truck (once after connecting, and on RESCAN). Clearing codes is switched off in live mode for now. Misfire counters and freeze frames aren't read yet.
+- Tires show "--" live: TPMS isn't on the OBD port. PRE-TRIP says to check them by hand.
+- DEMO DRIVE is still on the boot screen and in SYS > DATA SOURCE.
+
 ## Phase 0 test page (Dec 12)
 - Trans temp confirmed: CAN 310 byte 6, °C = 0.458 × raw − 13.6 (8 cluster readings over the Dec 6 and Dec 12 drives, within about ±9 °F of hand-read notes). The CAN DECODE panel uses it.
 - Auto-reconnect: if the adapter drops (not DISCONNECT), the page reconnects to the same CX every 3 s for up to 5 minutes, with no picker, and carries on with the log and WATCH. The log is saved when the link drops and when the page is hidden.

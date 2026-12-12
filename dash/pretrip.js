@@ -76,6 +76,8 @@ function build(trip, ctx, done = {}) {
 // --- auto check evaluation --------------------------------------------------
 function evalAuto(item, s, ctx, trip) {
   if (!s) return { st: "wait", msg: "WAITING FOR DATA" };
+  const need = { batt: "volts", cool: "cool", trans: "trans", fuel: "fuel" }[item.auto];
+  if (need && s[need] == null) return { st: "wait", msg: "NO DATA YET" };
   switch (item.auto) {
     case "codes": {
       const p = ctx.codes.pending.filter(c => !/P0456/.test(c)), st = ctx.codes.stored.filter(c => !/P0456/.test(c));
@@ -88,7 +90,7 @@ function evalAuto(item, s, ctx, trip) {
     case "trans": return s.trans < 120 ? { st: "wait", msg: `WARMING · ${Math.round(s.trans)}°F` } : (s.trans < 210 ? { st: "pass", msg: Math.round(s.trans) + "°F" } : { st: "fail", msg: Math.round(s.trans) + "°F · HOT" });
     case "fuel": { const range = s.fuel / 100 * TANK_GAL * item.mpg; const need = trip.miles * 1.2;
       return range >= need ? { st: "pass", msg: `≈${Math.round(range)} MI RANGE` } : { st: "fail", msg: `≈${Math.round(range)} MI · PLAN A FUEL STOP` }; }
-    case "tires": { const low = s.tires.map((v, i) => [v, i]).filter(([v]) => v < 40 * 0.9);
+    case "tires": { if (!s.tires) return { st: "wait", msg: "CHECK BY HAND · NO TPMS ON THE OBD PORT" }; const low = s.tires.map((v, i) => [v, i]).filter(([v]) => v < 40 * 0.9);
       return low.length ? { st: "fail", msg: low.map(([v, i]) => ["LF", "RF", "LR", "RR"][i] + " " + Math.round(v)).join(" · ") + " PSI" } : { st: "pass", msg: s.tires.map(v => Math.round(v)).join(" / ") + " PSI" }; }
     case "maint": { const due = ctx.maint.items.filter(i => i.st === "overdue" || (i.left != null && i.left < trip.miles));
       return due.length ? { st: "fail", msg: due.map(i => i.name.split(/[ ,+(]/)[0].toUpperCase()).join(", ") } : { st: "pass", msg: "NOTHING DUE" }; }
@@ -172,7 +174,7 @@ export function initPretrip({ root, getSample, maint, diag, say, chime }) {
   function update(visible, force) {
     if (!visible && !force) return;
     const s = getSample(), c = ctx(); let changed = false;
-    for (const it of list) if (it.auto) { const r = evalAuto(it, s, c, trip); const prev = autoState[it.id]; if (!prev || prev.st !== r.st || prev.msg !== r.msg) { autoState[it.id] = r; changed = true; } }
+    for (const it of list) if (it.auto) { let r; try { r = evalAuto(it, s, c, trip); } catch { r = { st: "wait", msg: "NO DATA YET" }; } const prev = autoState[it.id]; if (!prev || prev.st !== r.st || prev.msg !== r.msg) { autoState[it.id] = r; changed = true; } }
     if (changed && !force) { renderList(); renderSum(); }
   }
   maint.onChange(() => { if (!root.hidden) rebuild(); });

@@ -1,0 +1,179 @@
+// Live OBDLink CX link for the dash (Phase 1).
+// Web Bluetooth -> STN2310 (ELM327 commands) -> 2016 Ram CAN 11/500.
+// Standard PIDs for speed, rpm, load, coolant, volts, fuel, intake air.
+// Trans temp, oil temp and oil pressure come from the truck's own broadcast CAN
+// (decoded in Phase 0, Dec 6 + Dec 12 drives), read with a short passive listen.
+// Read-only: nothing here writes to a module or clears codes.
+
+const SERVICES = [0xfff0, 0xffe0, 0x18f0, "e7810a71-73ae-499d-8c15-faa9aef0c3f2"];
+const c2f = c => c * 9 / 5 + 32;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// PID -> [sample key, decode(bytes)]
+const PIDS = {
+  "0D": ["spd", b => b[0] * 0.621371],
+  "0C": ["rpm", b => (b[0] * 256 + b[1]) / 4],
+  "04": ["load", b => b[0] * 100 / 255],
+  "05": ["cool", b => c2f(b[0] - 40)],
+  "42": ["volts", b => (b[0] * 256 + b[1]) / 1000],
+  "2F": ["fuel", b => b[0] * 100 / 255],
+  "0F": ["iat", b => c2f(b[0] - 40)],
+};
+const FAST = ["0D", "0C", "04"], SLOW = ["05", "42", "2F", "0F"];
+
+// Broadcast CAN decodes (bytes 0-indexed in the data field).
+const CAN = {
+  "310": d => ({ trans: c2f(d[6] * 0.458 - 13.6) }),            // trans temp, confirmed Dec 12
+  "2A0": d => ({ oil: c2f(d[3] - 40), oilP: d[2] * 4 * 0.145038 }), // oil temp, oil pressure (kPa -> psi)
+  "180": d => ({ canCool: c2f(d[1] - 40) }),                    // coolant (cross-check for PID 05)
+};
+const STALE_MS = 10000;
+
+const hexOnly = s => s.replace(/SEARCHING\.\.\./g, "").replace(/[^0-9A-Fa-f\r\n:]/g, "").toUpperCase();
+function bytesAfter(resp, prefix) {
+  for (const l of hexOnly(resp).split(/[\r\n]+/)) { const i = l.indexOf(prefix); if (i > -1) { const h = l.slice(i + prefix.length); const b = []; for (let k = 0; k + 1 < h.length; k += 2) b.push(parseInt(h.substr(k, 2), 16)); return b.length ? b : null; } }
+  return null;
+}
+function dtcFrames(resp) {
+  const lines = hexOnly(resp).split(/[\r\n]+/).map(l => l.trim()).filter(Boolean); const fr = []; let cur = null;
+  for (const l of lines) { if (/^[0-9A-F]{3}$/.test(l)) { cur = ""; fr.push(cur); continue; } const m = l.match(/^([0-9A-F]):(.*)$/);
+    if (m && cur !== null) { fr[fr.length - 1] += m[2]; continue; } cur = null; fr.push(l); }
+  return fr;
+}
+export function decodeDtcs(resp, mode = "43") {
+  const out = [];
+  for (const f of dtcFrames(resp)) { const i = f.indexOf(mode); if (i < 0) continue; const h = f.slice(i + 2); const n = parseInt(h.substr(0, 2), 16);
+    for (let k = 0; k < n && 2 + k * 4 + 4 <= h.length; k++) { const w = h.substr(2 + k * 4, 4); if (w === "0000") continue; const v = parseInt(w, 16);
+      const c = "PCBU"[v >> 14] + ((v >> 12) & 3) + w.slice(1); if (!out.includes(c)) out.push(c); } }
+  return out;
+}
+
+/* ---------- Web Bluetooth transport ---------- */
+export class BleTransport {
+  constructor() { this.buf = ""; this.waiter = null; this.dec = new TextDecoder(); this.onLost = null; }
+  static supported() { return !!navigator.bluetooth; }
+  // Picker shows OBDLink adapters only; showAll lists every nearby device (other adapters).
+  static async pick(showAll) {
+    return navigator.bluetooth.requestDevice(showAll ? { acceptAllDevices: true, optionalServices: SERVICES }
+      : { filters: [{ namePrefix: "OBDLink" }, { namePrefix: "OBDLINK" }], optionalServices: SERVICES });
+  }
+  // Adapters this site was allowed before (no picker, no tap). Empty where Chrome doesn't support it.
+  static async remembered() {
+    try { if (!navigator.bluetooth?.getDevices) return []; return await navigator.bluetooth.getDevices(); } catch { return []; }
+  }
+  get name() { return this.device?.name || "OBD adapter"; }
+  async open(device) {
+    if (this.device !== device) { this.device = device; device.addEventListener("gattserverdisconnected", () => this.onLost && this.onLost()); }
+    const server = await device.gatt.connect();
+    let svc = null;
+    for (const s of SERVICES) { try { svc = await server.getPrimaryService(s); break; } catch {} }
+    if (!svc) throw new Error("No OBD service on " + this.name);
+    const chars = await svc.getCharacteristics();
+    this.rx = chars.find(c => c.properties.notify); this.tx = chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
+    if (!this.rx || !this.tx) throw new Error("Adapter is missing notify/write characteristics");
+    await this.rx.startNotifications();
+    this.rx.addEventListener("characteristicvaluechanged", e => this.onData(e.target.value));
+  }
+  onData(v) {
+    this.buf += this.dec.decode(v); const i = this.buf.indexOf(">");
+    if (i > -1 && this.waiter) { const out = this.buf.slice(0, i); this.buf = this.buf.slice(i + 1); const w = this.waiter; this.waiter = null; clearTimeout(w.t); w.res(out); }
+  }
+  send(cmd, timeout = 3000) {
+    return new Promise(async (res, rej) => {
+      this.buf = ""; this.waiter = { res, t: setTimeout(() => { this.waiter = null; res("TIMEOUT:" + this.buf); }, timeout) };
+      const data = new TextEncoder().encode(cmd + "\r");
+      try { if (this.tx.properties.write) await this.tx.writeValueWithResponse(data); else await this.tx.writeValueWithoutResponse(data); }
+      catch (e) { if (this.waiter) clearTimeout(this.waiter.t); this.waiter = null; rej(e); }
+    });
+  }
+  close() { try { this.device?.gatt.disconnect(); } catch {} }
+}
+
+/* ---------- the link ---------- */
+// states: off · connecting · live · noengine (adapter up, truck not answering) · reconnecting
+export class ObdLink {
+  constructor({ transport, onState = () => {}, log = () => {} }) {
+    this.t = transport; this.onState = onState; this.log = log;
+    this.v = {}; this.at = {}; this.state = "off"; this.gen = 0; this.ops = Promise.resolve(); this.userClosed = false; this.misses = 0;
+    this.t.onLost = () => this.lost();
+  }
+  set(state, extra = {}) { const prev = this.state; this.state = state; this.onState(state, { name: this.t.name, prev, ...extra }); }
+  q(cmd, timeout) { return this.t.send(cmd, timeout); }
+  // run one adapter conversation at a time (poll step, CAN listen, code read)
+  op(fn) { const p = this.ops.then(fn); this.ops = p.catch(() => {}); return p; }
+
+  async connect(device) {
+    this.userClosed = false; this.set("connecting");
+    await this.t.open(device); await this.init(); this.set("live"); this.run();
+  }
+  async init() {
+    await this.q("ATZ", 5000); for (const c of ["ATE0", "ATL0", "ATS0", "ATH0", "ATCAF1"]) await this.q(c);
+    await this.q("ATSP6");   // the truck is ISO 15765-4 CAN 11/500: no protocol search, quick NO DATA with the engine off
+    await this.q("ATCSM1");  // CAN listens stay silent (no ACKs from the adapter)
+  }
+  close() { this.userClosed = true; this.gen++; this.t.close(); this.set("off"); }
+
+  async lost() {
+    if (this.userClosed || this.state === "reconnecting") return;
+    this.gen++; this.ops = Promise.resolve();
+    const t0 = Date.now(); let n = 0;
+    while (!this.userClosed) {
+      n++; this.set("reconnecting", { n, since: t0 });
+      await sleep(Date.now() - t0 < 60000 ? 3000 : 10000);   // quick tries for a minute, then every 10 s while the app stays open
+      if (this.userClosed) return;
+      try { await this.t.open(this.t.device); await this.init(); this.set("live", { reconnected: true, after: Date.now() - t0 }); this.run(); return; }
+      catch (e) { this.log("Reconnect try " + n + ": " + e.message); }
+    }
+  }
+
+  async run() {
+    const gen = ++this.gen; let n = 0, lastCan = 0;
+    while (gen === this.gen) {
+      n++;
+      try {
+        await this.op(() => this.readPids(n % 4 === 1 ? FAST.concat(SLOW) : FAST, gen));
+        if (gen !== this.gen) return;
+        if (this.state === "live" && Date.now() - lastCan > 2500) { lastCan = Date.now(); await this.op(() => this.listenCan(gen)); }
+      } catch (e) { this.log("Link error: " + e.message); if (gen === this.gen) await sleep(1000); }
+      await sleep(this.state === "noengine" ? 3000 : 40);
+    }
+  }
+  async readPids(list, gen) {
+    let got = 0;
+    for (const p of list) {
+      if (gen !== this.gen) return;
+      const b = bytesAfter(await this.q("01" + p, 1500), "41" + p);
+      if (b) { const [k, f] = PIDS[p]; this.v[k] = f(b); this.at[k] = Date.now(); got++; }
+    }
+    // three passes with no answers = ignition off (adapter still powered); check again every few seconds
+    if (got) { this.misses = 0; if (this.state === "noengine") this.set("live"); }
+    else if (++this.misses >= 3 && this.state === "live") this.set("noengine");
+  }
+  async listenCan(gen) {
+    await this.q("ATH1"); await this.q("ATCAF0"); await this.q("STFCP");
+    for (const id of Object.keys(CAN)) await this.q(`STFAP ${id},7FF`);
+    const r = await this.q("STM", 700);   // listens until the timeout, then a bare return stops the monitor
+    await this.q("", 1500);
+    await this.q("STFCP"); await this.q("ATCAF1"); await this.q("ATH0");
+    if (gen !== this.gen) return;
+    for (const line of r.replace(/^TIMEOUT:/, "").toUpperCase().split(/[\r\n]+/)) {
+      const l = line.replace(/\s/g, ""); if (!/^[0-9A-F]{5,19}$/.test(l)) continue;
+      const dec = CAN[l.slice(0, 3)]; if (!dec) continue;
+      const h = l.slice(3), d = []; for (let k = 0; k + 1 < h.length; k += 2) d.push(parseInt(h.substr(k, 2), 16));
+      if (d.length < 7 && l.startsWith("310")) continue;
+      for (const [k, val] of Object.entries(dec(d))) { if (Number.isFinite(val)) { this.v[k] = val; this.at[k] = Date.now(); } }
+    }
+  }
+  // Latest values, leaving out anything older than 10 s (engine off, link trouble) so the dash shows "--".
+  sample() {
+    const now = Date.now(), s = {};
+    for (const k in this.v) if (now - this.at[k] < STALE_MS) s[k] = this.v[k];
+    if (s.cool == null && s.canCool != null) s.cool = s.canCool;
+    return s;
+  }
+  // Stored (03) and pending (07) codes from every module that answers. Read-only.
+  readCodes() {
+    return this.op(async () => ({ stored: decodeDtcs(await this.q("03", 5000)), pending: decodeDtcs(await this.q("07", 5000), "47"),
+      monitors: bytesAfter(await this.q("0101", 3000), "4101") }));   // MIL + readiness (from the first module that answers, the PCM)
+  }
+}

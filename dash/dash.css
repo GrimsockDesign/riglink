@@ -384,3 +384,18 @@ button:focus-visible{outline:2px solid var(--rl-link);outline-offset:2px}
 /* RAVEN server in maintenance: hide TALK (local alerts keep running) */
 body.raven-maint #aiMic { display: none; }
 body.raven-maint #aiWho { opacity: .35; }
+
+/* boot screen (Phase 1) */
+.boot{position:absolute;inset:0;z-index:40;background:radial-gradient(ellipse at 50% 42%,color-mix(in srgb,var(--rl-primary) 10%,var(--rl-bg)) 0,var(--rl-bg) 62%);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
+.boot[hidden]{display:none}
+.b-logo{font-family:var(--rl-font-ui);font-weight:700;font-size:96px;letter-spacing:.08em;color:var(--rl-primary);text-shadow:var(--rl-glow)}
+.b-logo b{color:var(--rl-hack);text-shadow:0 0 18px var(--rl-hack)}
+.b-sub{color:var(--rl-dim);letter-spacing:.22em;font-size:14px}
+.b-go{margin-top:26px;font:700 30px var(--rl-font-ui);letter-spacing:.16em;color:var(--rl-bg);background:var(--rl-primary);border:0;padding:22px 64px;box-shadow:0 0 28px color-mix(in srgb,var(--rl-primary) 60%,transparent);cursor:pointer;animation:bgo 2.4s ease-in-out infinite}
+.b-go:disabled{animation:none;opacity:.6}
+@keyframes bgo{50%{box-shadow:0 0 6px color-mix(in srgb,var(--rl-primary) 40%,transparent)}}
+.b-st{color:var(--rl-primary);letter-spacing:.16em;font-size:15px;min-height:20px}
+.b-st.er{color:var(--rl-warn)}
+.b-demo{background:none;border:1px solid var(--rl-dim);color:var(--rl-dim);font:14px var(--rl-font-data);letter-spacing:.16em;padding:8px 18px;cursor:pointer}
+.st.relink .dot{animation:eye 1s ease-in-out infinite}

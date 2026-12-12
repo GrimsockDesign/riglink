@@ -46,6 +46,7 @@ export class DemoDrive {
     s.trans += (p.trans - s.trans) * Math.min(1, tr * dt);
     ease("cool", p.cool);
     s.oil = s.oil + ((s.cool + 18) - s.oil) * Math.min(1, 0.01 * dt);
+    s.oilP = Math.max(8, 16 + s.rpm * 0.012 - Math.max(0, s.oil - 180) * 0.08);
     s.iat = 64 + (s.spd < 5 ? 24 : 6) + Math.sin(this.t / 30) * 3;
     s.volts = 14.15 + Math.sin(this.t / 11) * 0.06;
     s.fuel = Math.max(4, s.fuel - s.spd * dt * 0.00009);

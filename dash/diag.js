@@ -55,17 +55,30 @@ const PIDS = [
   ["01 0C", "ENGINE RPM", s => Math.round(s.rpm), "rpm"],
   ["01 04", "ENGINE LOAD", s => s.load.toFixed(0), "%"],
   ["01 05", "COOLANT TEMP", s => s.cool.toFixed(0), "°F"],
-  ["22 ????", "TRANS TEMP (TCM)", s => s.trans.toFixed(0), "°F", "MODE 22 · FIND IN PHASE 0"],
+  ["CAN 310", "TRANS TEMP", s => s.trans.toFixed(0), "°F", "BROADCAST CAN · BYTE 6"],
+  ["CAN 2A0", "OIL PRESSURE", s => s.oilP.toFixed(0), "psi", "BROADCAST CAN · BYTE 2"],
   ["01 0F", "INTAKE AIR TEMP", s => s.iat.toFixed(0), "°F"],
   ["01 42", "MODULE VOLTAGE", s => s.volts.toFixed(2), "V"],
   ["01 2F", "FUEL LEVEL", s => s.fuel.toFixed(0), "%"],
-  ["01 11", "THROTTLE POSITION", s => (8 + s.load * 0.4).toFixed(0), "%"],
-  ["01 5C", "OIL TEMP", s => s.oil.toFixed(0), "°F", "OFTEN MODE 22 ON RAM"],
+    ["CAN 2A0", "OIL TEMP", s => s.oil.toFixed(0), "°F", "BROADCAST CAN · BYTE 3"],
   ["01 A6", "ODOMETER", () => "--", "mi", "NOT SUPPORTED · SEEDED BY HAND"],
-  ["01 01", "MONITOR STATUS", () => "MIL ON · 1", "", ""],
 ];
 
-export function initDiag({ root, getSample, say, chime }) {
+// Live scan result -> the shape the screen uses. Misfire counters (Mode 06) aren't read yet.
+const RD_CONT = [["MISFIRE", 0], ["FUEL SYSTEM", 1], ["COMPONENTS", 2]];
+const RD_NC = [["CATALYST", 0], ["HEATED CAT", 1], ["EVAP", 2], ["SECONDARY AIR", 3], ["O2 SENSOR", 5], ["O2 HEATER", 6], ["EGR", 7]];
+function fromScan(r) {
+  const ready = {}; const b = r.monitors;
+  if (b) {
+    for (const [n, i] of RD_CONT) ready[n] = !(b[1] & (1 << i)) ? "na" : (b[1] & (1 << (i + 4)) ? "inc" : "ok");
+    for (const [n, i] of RD_NC) ready[n] = !(b[2] & (1 << i)) ? "na" : (b[3] & (1 << i) ? "inc" : "ok");
+  }
+  const now = "NOW";
+  return { live: true, mil: b ? !!(b[0] & 0x80) : r.stored.length > 0, stored: r.stored.map(code => ({ code, seen: now })), pending: r.pending.map(code => ({ code, seen: now })),
+    permanent: [], baseline: [], ready, misfire: [], misAvg: [] };
+}
+
+export function initDiag({ root, getSample, say, chime, liveLink = () => null }) {
   let data = DEMO(); let tab = "stored"; let sel = null; let confirming = false;
 
   root.innerHTML = `
@@ -124,7 +137,7 @@ export function initDiag({ root, getSample, say, chime }) {
     el.innerHTML = `
       <div class="dd-h"><span class="dd-code ${sev}">${sel.code}</span><span class="dd-t">${esc(title)}</span></div>
       ${note ? `<p class="dd-note">${esc(note)}</p>` : ""}
-      ${ff ? `<div class="lbl">FREEZE FRAME · CONDITIONS WHEN IT SET</div><div class="ff">${Object.entries(ff).map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join("")}</div>` : `<p class="dd-note dim">Permanent codes have no freeze frame of their own.</p>`}
+      ${ff ? `<div class="lbl">FREEZE FRAME · CONDITIONS WHEN IT SET</div><div class="ff">${Object.entries(ff).map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join("")}</div>` : `<p class="dd-note dim">${data.live ? "Freeze frame isn't read from the truck yet." : "Permanent codes have no freeze frame of their own."}</p>`}
       <button class="dg-btn link" id="dgAsk">ASK RAVEN ABOUT ${sel.code}</button>`;
     $("#dgAsk", root).onclick = () => say(`${sel.code}: ${title}. RAVEN will dig into causes and fixes for your truck once AI is online in Phase 2.`);
   }
@@ -135,6 +148,7 @@ export function initDiag({ root, getSample, say, chime }) {
     const s = $("#dgReadySum", root); s.textContent = inc ? `${inc} NOT READY · FAILS INSPECTION` : "ALL READY"; s.classList.toggle("bad", !!inc);
   }
   function renderMis() {
+    if (!data.misfire.length) { $("#dgMis", root).innerHTML = ""; $("#dgMisNote", root).textContent = "MISFIRE COUNTERS (MODE 06) AREN'T READ FROM THE TRUCK YET"; return; }
     const max = Math.max(20, ...data.misfire);
     const bank = (cyls, n) => `<div class="bank"><span class="lbl">BANK ${n}</span>${cyls.map(c => { const v = data.misfire[c - 1]; const hot = v >= 10; return `<div class="cyl ${hot ? "hot" : ""}"><div class="mb"><b style="height:${Math.max(3, v / max * 100)}%"></b></div><span class="cv">${v}</span><span class="cn">CYL ${c}</span></div>`; }).join("")}</div>`;
     $("#dgMis", root).innerHTML = bank([1, 3, 5, 7], 1) + bank([2, 4, 6, 8], 2);
@@ -145,9 +159,19 @@ export function initDiag({ root, getSample, say, chime }) {
   }
   function render() { renderHead(); renderList(); renderDetail(); renderReady(); renderMis(); }
 
-  $("#dgScan", root).onclick = () => { data = DEMO(); tab = "stored"; sel = data.stored[0]; render(); chime("msg"); say("Scan complete. 1 stored, 1 pending. The pending misfire on cylinder 4 is the one to watch."); };
+  async function scanLive(quiet) {
+    const link = liveLink(); if (!link) return false;
+    try {
+      const r = await link.readCodes(); data = fromScan(r); tab = "stored"; sel = data.stored[0] || data.pending[0] || null; render();
+      const n = r.stored.length + r.pending.length;
+      if (!quiet || n) { chime("msg"); say(`Scan complete. ${r.stored.length} stored, ${r.pending.length} pending${n ? ": " + r.stored.concat(r.pending).join(", ") : ""}.`); }
+    } catch (e) { say("Couldn't read codes from the truck: " + e.message, "warn"); }
+    return true;
+  }
+  $("#dgScan", root).onclick = async () => { if (await scanLive()) return; data = DEMO(); tab = "stored"; sel = data.stored[0]; render(); chime("msg"); say("Scan complete. 1 stored, 1 pending. The pending misfire on cylinder 4 is the one to watch."); };
   $("#dgClear", root).onclick = () => {
     const s = getSample();
+    if (data.live) { say("Clearing codes from the dash is switched off while live data is being tested. Reading codes is safe and works.", "warn"); return; }
     if (s && s.spd > 1) { say("Stop the truck before clearing codes. It's only allowed while parked.", "warn"); chime("warn"); return; }
     $("#dgConfirm", root).hidden = false;
   };
@@ -164,15 +188,16 @@ export function initDiag({ root, getSample, say, chime }) {
   let tick = 0;
   function update(visible) {
     const s = getSample(); if (!s) return;
+    $(".dg-pids .state", root).textContent = "ISO 15765-4 CAN 11/500 · " + (liveLink() ? "LIVE" : "DEMO");
     tick++;
     if (s.spd > 5 && data.misfire.length && tick % 40 === 0) { data.misfire[3]++; if (visible) renderMis(); }
     if (!visible) return;
     $("#dgPids", root).innerHTML = PIDS.map(([pid, name, f, unit, note]) => {
-      const v = f(s); const na = v === "--";
+      let v; try { v = f(s); } catch { v = "--"; } if (v == null || v === "NaN") v = "--"; const na = v === "--";
       return `<tr class="${na ? "na" : ""} ${pid.startsWith("22") ? "m22" : ""}"><td>${pid}</td><td>${name}</td><td class="r">${v}</td><td>${unit}</td><td class="nt">${note || "LIVE"}</td></tr>`;
     }).join("");
   }
 
   sel = data.stored[0]; render();
-  return { update, getCodes: () => ({ stored: data.stored.map(c => c.code), pending: data.pending.map(c => c.code), mil: data.mil }) };
+  return { update, scanLive, getCodes: () => ({ stored: data.stored.map(c => c.code), pending: data.pending.map(c => c.code), mil: data.mil }) };
 }
