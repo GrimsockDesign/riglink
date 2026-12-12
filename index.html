@@ -169,7 +169,11 @@ class BleElm{
   constructor(){this.buf="";this.waiter=null;this.dec=new TextDecoder();}
   async connect(){
     this.device=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SERVICES});
-    this.device.addEventListener("gattserverdisconnected",()=>{log("Adapter disconnected","er");onDisconnected();});
+    this.device.addEventListener("gattserverdisconnected",()=>onLinkLost(this));
+    await this.attach();
+  }
+  // Open (or reopen) the GATT link to the device already picked. Used again by auto-reconnect.
+  async attach(){
     log("Connecting to "+(this.device.name||"device")+"...");
     const server=await this.device.gatt.connect();
     let svc=null;
@@ -273,10 +277,11 @@ async function readCodes(render){const r=await q("03",5000);const d=decodeDtcs(r
 
 /* ---------- Polling + recording ---------- */
 const live={};let recording=false,samples=[],obdMiles=0,gpsMiles=0,lastSpdT=null,lastFix=null,recStart=null;
-async function pollLoop(){polling=true;
-  while(polling&&elm){loopN++;
+let pollGen=0;
+async function pollLoop(){polling=true;const gen=++pollGen;   // a newer loop (after a reconnect) retires this one
+  while(polling&&elm&&gen===pollGen){loopN++;
     const list=ORDER.filter(p=>supported.has(p)&&(PIDS[p].fast||loopN%6===1));
-    for(const p of list){if(!polling)break;try{const r=await q("01"+p);const b=bytesAfter(r,"41"+p);if(b&&b.length){const v=PIDS[p].f(b);live[p]=v;showVal(p,v);}}catch(e){log("Poll error: "+e.message,"er");polling=false;}}
+    for(const p of list){if(!polling)break;try{const r=await q("01"+p);const b=bytesAfter(r,"41"+p);if(b&&b.length){const v=PIDS[p].f(b);live[p]=v;showVal(p,v);}else if(live[p]!=null){delete live[p];showVal(p,null);}}catch(e){log("Poll error: "+e.message,"er");polling=false;}}
     const now=Date.now();if(live["0D"]!=null){if(lastSpdT)obdMiles+=live["0D"]*((now-lastSpdT)/3600000);lastSpdT=now;$("obdMi").textContent=obdMiles.toFixed(2);}
     if(watching){await watchStep();await sniffStep();}
     if(recording)snapshot();
@@ -428,7 +433,7 @@ function showDecode(){
   $("dCool").textContent=cool==null?"--":c2f(cool-40).toFixed(0);
   $("dOilT").textContent=oilT==null?"--":c2f(oilT-40).toFixed(0);
   $("dOilP").textContent=oilP==null?"--":(oilP*4*0.145038).toFixed(0);
-  $("dTrans").textContent=tr==null?"--":c2f(tr*0.48-13.4).toFixed(0);
+  $("dTrans").textContent=tr==null?"--":c2f(tr*0.458-13.6).toFixed(0);
   $("dTransRaw").textContent="°F (estimate) · raw "+(tr==null?"--":tr);
 }
 $("bMark").onclick=()=>{
@@ -471,7 +476,9 @@ async function sniffStep(){
   const ids=DECODE_IDS.slice();const rest=sniffIds.filter(i=>!DECODE_IDS.includes(i));
   for(let i=0;i<5&&i<rest.length;i++)ids.push(rest[sniffIdx++%rest.length]);
   try{await sniffSetup();const seen=await listen(700,ids.map(id=>[id,"7FF"]));
-    for(const [id,v] of Object.entries(seen))live["C"+id]=v.last;showDecode();}
+    for(const [id,v] of Object.entries(seen))live["C"+id]=v.last;
+    for(const id of DECODE_IDS)if(!seen[id])delete live["C"+id];   // not heard (engine off, link trouble): don't log a frozen value
+    showDecode();}
   catch(e){log("Sniff watch error: "+e.message,"er");}
   await sniffRestore();
 }
@@ -480,14 +487,32 @@ $("bSniff").onclick=sniffCan;
 /* ---------- UI wiring ---------- */
 function onConnected(){["bRec","bDtc","bDisc","bSend","bProbe","bWatch","bSniff","bMark"].forEach(i=>$(i).disabled=false);$("bConnect").disabled=true;$("bDemo").disabled=true;
   if(!recording)$("bRec").click();log("Logging started automatically. Tap STOP LOG to pause.");}
+// Link dropped. Unless DISCONNECT was tapped, keep the log and WATCH going and reconnect to the same adapter (no picker).
+let userDisc=false,relinking=false;
+async function onLinkLost(t){
+  log("Adapter disconnected","er");persist();
+  if(userDisc||relinking||!(t instanceof BleElm)){onDisconnected();return;}
+  relinking=true;const wasWatching=watching,t0=Date.now();polling=false;watching=false;
+  for(let n=1;n<=100&&!userDisc;n++){                 // ~5 min of tries, every 3 s
+    setDot("dObd","busy","OBD: RECONNECTING · TRY "+n,"sObd");
+    await new Promise(r=>setTimeout(r,3000));
+    try{await t.attach();elm=t;busy=Promise.resolve();await reinit();
+      watching=wasWatching;relinking=false;
+      log("Reconnected after "+Math.round((Date.now()-t0)/1000)+" s. Log"+(wasWatching?" and WATCH":"")+" carried on.");
+      setDot("dObd","on","OBD: LIVE"+(watching?" + WATCH":"")+" · "+elm.name,"sObd");pollLoop();return;}
+    catch(e){log("Reconnect try "+n+": "+e.message,"er");}}
+  relinking=false;onDisconnected();log("Could not reconnect. Tap CONNECT. The log so far is kept.","er");
+}
+async function reinit(){await q("ATZ",5000);await q("ATE0");await q("ATL0");await q("ATS0");await q("ATH0");await q("ATSP6");}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")persist();});
 function onDisconnected(){polling=false;elm=null;setDot("dObd","err","OBD: DISCONNECTED","sObd");["bDtc","bDisc","bSend","bProbe","bWatch","bSniff"].forEach(i=>$(i).disabled=true);watching=false;$("bWatch").textContent="WATCH";$("bConnect").disabled=false;$("bDemo").disabled=false;}
 async function start(transport){
-  try{elm=transport;await elm.connect();onConnected();startGps();keepAwake();await init();pollLoop();}
+  try{userDisc=false;elm=transport;await elm.connect();onConnected();startGps();keepAwake();await init();pollLoop();}
   catch(e){log("Connect failed: "+e.message,"er");setDot("dObd","err","OBD: "+(e.name==="NotFoundError"?"NO DEVICE PICKED":"ERROR"),"sObd");elm=null;}
 }
 $("bConnect").onclick=()=>{if(!navigator.bluetooth){log("Web Bluetooth is not available. Use Chrome on Android, over https, with Bluetooth and Location turned on.","er");return;}start(new BleElm());};
 $("bDemo").onclick=()=>{supported=new Set();start(new SimElm());};
-$("bDisc").onclick=()=>{polling=false;if(elm)elm.disconnect();onDisconnected();};
+$("bDisc").onclick=()=>{userDisc=true;polling=false;if(elm)elm.disconnect();onDisconnected();};
 $("bDtc").onclick=async()=>{await readCodes();};
 $("bProbe").onclick=probeTcm;
 $("bRec").onclick=()=>{recording=!recording;if(recording){if(!recStart){recStart=new Date().toISOString();}$("bRec").textContent="STOP LOG";setDot("dRec","busy","LOG: RECORDING","sRec");$("bExport").disabled=false;keepAwake();}

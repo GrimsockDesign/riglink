@@ -62,7 +62,7 @@ Done: all six dash screens (on the demo simulator), installable app, Phase 0 lin
 
 Next up:
 
-1. **Confirm trans temp.** The OBD port carries the truck's broadcast CAN traffic. Coolant, oil pressure and oil temp are decoded from it (see CHANGELOG, Dec 6); trans temp is most likely message 310 byte 6. Next: on the Phase 0 page, tap **WATCH**, and at several stops (cold, warming, hot, idling after a climb) type the cluster's trans temp, oil temp and oil pressure and tap **MARK**. Five or six marks pin down the formulas.
+1. **Start Phase 1: live CX in the dash.** Trans temp is confirmed (Dec 12): CAN message 310 byte 6, °C = 0.458 × raw − 13.6, within a few degrees of the cluster over 8 readings on 2 drives. Coolant (180 byte 1), oil temp (2A0 byte 3) and oil pressure (2A0 byte 2) also match. Phase 1 swaps the dash's demo simulator for the CX and these decodes, plus the seamless-connect plan below.
 2. **Phase 1:** swap the simulator for the live CX in `dash/`, with trans temp from step 1.
    - **Seamless connect:** filter the Bluetooth picker to OBDLink adapters only (no scrolling); a RIG//LINK logo boot screen while disconnected, where one tap connects and unlocks RAVEN's voice; auto-reconnect when the CX powers up while the app stays open (tablet kept on in the truck), with a "Welcome back, Commander" greeting; reconnect to the remembered adapter after a restart where Chrome supports it (check on the Lenovo), else one tap on the logo.
 

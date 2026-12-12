@@ -2,6 +2,11 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## Phase 0 test page (Dec 12)
+- Trans temp confirmed: CAN 310 byte 6, °C = 0.458 × raw − 13.6 (8 cluster readings over the Dec 6 and Dec 12 drives, within about ±9 °F of hand-read notes). The CAN DECODE panel uses it.
+- Auto-reconnect: if the adapter drops (not DISCONNECT), the page reconnects to the same CX every 3 s for up to 5 minutes, with no picker, and carries on with the log and WATCH. The log is saved when the link drops and when the page is hidden.
+- No more frozen values in the log: a gauge or CAN value that stops answering (engine off, link trouble) is left blank instead of repeating its last reading.
+
 ## dash v0.9.3 and RAVEN Worker hardening (Dec 4)
 - Worker: device token still required everywhere, plus server-side limits and budgets in a KV namespace (per minute, per day, tokens, estimated dollars, spoken characters), a circuit breaker for usage spikes, and an emergency stop (`RAVEN_DISABLED`). Paid calls are refused if the KV binding is missing.
 - Worker: fixed model allowlist and output cap, strict JSON checks with unknown fields rejected, size caps, 30 s timeouts, no retries, generic error messages, usage log per call (no question text), new `GET /usage` summary. `/health` reports maintenance and today's usage without spending.
