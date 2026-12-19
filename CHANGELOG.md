@@ -2,6 +2,12 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## Phase 0 test page: OBDb SIGNALS probe (Dec 19)
+- New OBDb SIGNALS button and table on the Phase 0 page. It reads, in rotation alongside the gauges, the Ram 1500 signals from the OBDb dataset (github.com/OBDb/Ram-1500, CC BY-SA 4.0) that apply up to 2017: current/target gear (TCM 22 5503, 5504, 3C22; PCM A0A0, A09F), converter lock, 14 transmission temperature candidates on the TCM and PCM, oil pressure and oil temp (PCM 22 022A, 21 62, 21 2D, 22 069F), odometer (PCM 22 03BC, 043B, PID A6), total engine run time (PID 7F), MDS active and tire pressures (742 22 A077).
+- Each row shows the decoded value in °F, psi or miles, the raw reply, and how many times it answered. IDs that never answer are asked less often.
+- MARK now also takes the gear and odometer from the cluster and saves the OBDb values with each mark. The export carries the OBDb results.
+- Read-only: Mode 01, 21 and 22 requests only.
+
 ## dash v1.2.1: RAVEN tells a truck question from conversation (Dec 19)
 - The tablet sorts what you say into three kinds before RAVEN answers: a truck question ("how's the trans?"), an outside question ("weather in Moab?", "nearest gas station"), or conversation ("copy that, thank you RAVEN"). Truck questions get "Analyzing truck's data now.", outside questions get "Let me look into that, Commander.", and conversation gets no filler line.
 - RAVEN is told the guess and can overrule it. New personality notes in her prompt: a calm, dry-witted co-pilot who varies her wording, keeps conversation short and in character, and doesn't recite truck data unless something needs attention.
