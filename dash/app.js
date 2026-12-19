@@ -5,7 +5,8 @@ import { initMaint } from "./maint.js";
 import { initPretrip } from "./pretrip.js";
 import { initLog } from "./log.js";
 import { initRaven } from "./raven.js";
-import { initVoice, FILLER } from "./voice.js";
+import { initVoice } from "./voice.js";
+import { FILLERS } from "./intent.js";
 import { TRUCK_NOTES } from "./truck.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -168,7 +169,7 @@ function alertSpeech(k, lv, v) {
   const val = `${v.toFixed(g.dec || 0)}${g.unit}`;
   return { full: `${head} ${SPOKEN[k]} ${val}. ${act}`, clip: `${head} ${SPOKEN[k]} ${state}. ${act}` };
 }
-const ALERT_CLIPS = () => Object.keys(ACTIONS).flatMap(k => [1, 2].map(lv => alertSpeech(k, lv, 0).clip)).concat(FILLER);
+const ALERT_CLIPS = () => Object.keys(ACTIONS).flatMap(k => [1, 2].map(lv => alertSpeech(k, lv, 0).clip)).concat(Object.values(FILLERS));
 
 /* ---------------- alerts ---------------- */
 const ACTIONS = {
@@ -353,10 +354,17 @@ const tripLog = initLog({ root: $(".view.log"), maint, say, chime,
   getTrip: () => ({ miles: tripMi, startedAt: tripStart, peakTrans: tripPeak, alerts: tripAlerts }),
   resetTrip: () => { tripMi = 0; tripStart = Date.now(); tripPeak = 0; tripAlerts = 0; } });
 const pretrip = initPretrip({ root: $(".view.pretrip"), getSample: () => lastSample, maint, diag, say, chime });
-function ravenContext() {
+const KIND_NOTE = {
+  truck: "truck: a question about the truck, its readings, codes, service or trip",
+  web: "outside: general knowledge or the outside world, not this truck's data",
+  chat: "conversation: talk, thanks, an acknowledgement or banter, not a question to look up",
+};
+function ravenContext(kind = "truck") {
   const s = lastSample || {}; const c = diag.getCodes(); const m = maint.getStatus(); const r = n => (n == null ? "?" : Math.round(n));
   const due = m.items.filter(i => i.st !== "ok").map(i => `${i.name}: ${i.st}${i.left != null ? ` (${Math.round(i.left)} mi)` : ""}`);
   return [
+    `REQUEST TYPE (the app's guess from his words; overrule it if it's clearly wrong): ${KIND_NOTE[kind] || KIND_NOTE.truck}`,
+    "",
     "LIVE READINGS:",
     `DATA SOURCE: ${$("#stObd span").textContent.includes("DEMO") ? "DEMO (simulated drive, not the real truck)" : "LIVE OBD"}`,
     `Time: ${new Date().toLocaleString()}`,
@@ -380,10 +388,10 @@ const raven = initRaven({ say, chime, online, getContext: ravenContext, onQueue:
   onAnswer: async a => { const spoke = await voice.speak(a); if (spoke && prefs.follow !== "0") setTimeout(() => voice.listen({ followUp: true, ms: 7000 }), 250); },
   // Server-side maintenance switch: hide RAVEN's talk button; local alerts carry on.
   onMaint: on => document.body.classList.toggle("raven-maint", on),
-  // "Analyzing truck's data now." covers the wait while she thinks.
-  onThinking: on => { $("#ai").classList.toggle("thinking", on); clearTimeout(fillerT);
-    if (on) { clearInterval(typing); const m = $("#aiMsg"); m.className = "msg analyzing"; m.textContent = "ANALYZING TRUCK DATA";
-      fillerT = setTimeout(() => { if ($("#ai").classList.contains("thinking")) voice.filler(); }, 500); } } });
+  // A filler line covers the wait while she thinks, matched to what was asked (none for conversation).
+  onThinking: (on, kind) => { $("#ai").classList.toggle("thinking", on); clearTimeout(fillerT);
+    if (on) { clearInterval(typing); const m = $("#aiMsg"); m.className = "msg analyzing"; m.textContent = { truck: "ANALYZING TRUCK DATA", web: "LOOKING INTO IT" }[kind] || "…";
+      fillerT = setTimeout(() => { if ($("#ai").classList.contains("thinking")) voice.filler(kind); }, 500); } } });
 let fillerT = null;
 const voice = initVoice({ raven, prefs, savePrefs, say, chime,
   onListen: (on, follow) => { $("#ai").classList.toggle("listening", on); if (on) { clearInterval(typing); const m = $("#aiMsg"); m.className = "msg analyzing"; m.textContent = follow ? "LISTENING… GO AHEAD, COMMANDER" : "LISTENING…"; }

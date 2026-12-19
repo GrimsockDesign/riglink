@@ -21,8 +21,7 @@ export function toSpeech(t) {
     .replace(/\s{2,}/g, " ");
 }
 
-// What RAVEN says while she works on a question (Kris's wording).
-export const FILLER = "Analyzing truck's data now.";
+import { FILLERS } from "./intent.js";
 
 export function initVoice({ raven, prefs, savePrefs, say, chime, onListen = () => {}, onHeard = () => {} }) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -76,7 +75,7 @@ export function initVoice({ raven, prefs, savePrefs, say, chime, onListen = () =
       try { blob = await raven.tts(text); }
       catch (e) { if (e.message !== "offline") say(`RAVEN voice unavailable (${e.message}). Using the tablet voice.`, "warn", true); }
     }
-    await fillerDone; // let "Analyzing truck's data now" finish first
+    await fillerDone; // let the filler line finish first
     stopSpeaking();
     if (blob) {
       try { return await playToEnd(blob); }
@@ -85,15 +84,17 @@ export function initVoice({ raven, prefs, savePrefs, say, chime, onListen = () =
     return await tabletVoice(text);
   }
 
-  // "Analyzing truck's data now." covers the wait while RAVEN thinks. In RAVEN's voice it plays from a clip
+  // Covers the wait while RAVEN thinks: "Analyzing truck's data now." for truck questions, "Let me look into that"
+  // for outside questions, nothing for conversation ("copy that, thanks"). In RAVEN's voice it plays from a clip
   // saved earlier (instant, no network); without one it uses the tablet voice.
   let fillerDone = Promise.resolve();
-  function filler() {
-    if (prefs.mute || mode() === "off" || listening) return;
+  function filler(kind = "truck") {
+    const line = FILLERS[kind];
+    if (!line || prefs.mute || mode() === "off" || listening) return;
     fillerDone = (async () => {
       stopSpeaking();
-      if (mode() === "raven") { const b = await cachedClip(toSpeech(FILLER)); if (b) { try { return await playToEnd(b); } catch {} } }
-      return tabletVoice(toSpeech(FILLER));
+      if (mode() === "raven") { const b = await cachedClip(toSpeech(line)); if (b) { try { return await playToEnd(b); } catch {} } }
+      return tabletVoice(toSpeech(line));
     })().catch(() => {});
   }
 
