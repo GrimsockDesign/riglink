@@ -2,6 +2,12 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v1.2.1: RAVEN tells a truck question from conversation (Dec 19)
+- The tablet sorts what you say into three kinds before RAVEN answers: a truck question ("how's the trans?"), an outside question ("weather in Moab?", "nearest gas station"), or conversation ("copy that, thank you RAVEN"). Truck questions get "Analyzing truck's data now.", outside questions get "Let me look into that, Commander.", and conversation gets no filler line.
+- RAVEN is told the guess and can overrule it. New personality notes in her prompt: a calm, dry-witted co-pilot who varies her wording, keeps conversation short and in character, and doesn't recite truck data unless something needs attention.
+- She can't browse the web yet, so for live outside information (weather, news, hours) she says so instead of guessing.
+- Worker prompt changed: needs a paste-and-deploy.
+
 ## dash v1.2: DASH laid out by priority, bolder tabs (Dec 19)
 - Top row is what you glance at: RPM (big number plus the bar ladder), GEAR (one big segment digit), engine LOAD (big number plus a bar) and TRANS TEMP (largest number on the screen, with its trend line).
 - Oil pressure, oil temp, coolant, battery and fuel sit in a quieter strip along the bottom: smaller numbers, no glow, no trend line. They still turn orange or red and RAVEN still speaks up when one goes out of range.

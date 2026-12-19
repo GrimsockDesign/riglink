@@ -2,6 +2,8 @@
 // The device stores only the Worker URL and its device token, never the Anthropic key.
 // Questions asked with no signal are queued on the device and sent when back online.
 
+import { classify } from "./intent.js";
+
 const KEY = "rl-raven-v1";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } };
 
@@ -23,10 +25,10 @@ export function initRaven({ say, chime, online, getContext, onQueue, onThinking 
     } finally { clearTimeout(to); }
   }
 
-  async function send(q) {
+  async function send(q, kind) {
     cfg.convo.push({ role: "user", content: q });
     cfg.convo = cfg.convo.slice(-20);
-    const j = await call("/chat", { method: "POST", body: JSON.stringify({ messages: cfg.convo, context: getContext() }) });
+    const j = await call("/chat", { method: "POST", body: JSON.stringify({ messages: cfg.convo, context: getContext(kind) }) });
     cfg.convo.push({ role: "assistant", content: j.text });
     save();
     return j.text;
@@ -37,8 +39,9 @@ export function initRaven({ say, chime, online, getContext, onQueue, onThinking 
     say("› " + q, "me", true);
     if (!ready()) { say("RAVEN isn't linked yet. Add the Worker URL and device token in SYS > RAVEN LINK."); return; }
     if (!online() || busy) { cfg.queue.push(q); save(); say(busy ? "One moment, still answering the last one. Queued." : `No signal. Queued (${cfg.queue.length}); I'll ask when we're back online.`); return; }
-    busy = true; onThinking(true);
-    try { const a = await send(q); onThinking(false); say(a, "raven", true); onAnswer(a); }
+    const kind = classify(q); // truck | web | chat: picks the filler and tells RAVEN what kind of reply fits
+    busy = true; onThinking(true, kind);
+    try { const a = await send(q, kind); onThinking(false); say(a, "raven", true); onAnswer(a); }
     catch (e) {
       cfg.convo.pop();
       // The server said no (maintenance, limit, bad request): don't queue it, or it would retry into the same wall.
@@ -52,8 +55,9 @@ export function initRaven({ say, chime, online, getContext, onQueue, onThinking 
   async function flush() {
     if (busy || !ready() || !online() || !cfg.queue.length) return;
     const q = cfg.queue.shift(); save();
-    busy = true; onThinking(true);
-    try { say("› " + q + " (queued)", "me", true); const a = await send(q); onThinking(false); say(a, "raven", true); onAnswer(a); }
+    const kind = classify(q);
+    busy = true; onThinking(true, kind);
+    try { say("› " + q + " (queued)", "me", true); const a = await send(q, kind); onThinking(false); say(a, "raven", true); onAnswer(a); }
     catch (e) { cfg.convo.pop(); if (!e.code) cfg.queue.unshift(q); save(); busy = false; onThinking(false); if (e.code) say(`${e.message}. Dropped queued question: ${q}`, "warn", true); return; }
     busy = false; flush();
   }
