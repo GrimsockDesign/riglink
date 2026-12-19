@@ -23,12 +23,18 @@ function applyPrefs() {
   $$("#scanBtns button").forEach(b => b.classList.toggle("on", b.dataset.scan === String(prefs.scan ?? ".22")));
 }
 
-/* ---------------- fit 1280x720 stage to window ---------------- */
+/* ---------------- fit stage to window ---------------- */
+// The stage is always 1280 wide. Its height follows the screen shape, from 720 (16:9) up to 820, so a 16:10
+// tablet (Galaxy Tab Active3: 1920x1200, 1280x800 in Chrome) fills edge to edge with no black bars, then scales to fit.
 const stage = $("#stage");
+const STAGE_W = 1280, STAGE_MIN_H = 720, STAGE_MAX_H = 820;
 // Centre with translate, not grid: a 1280px grid item in a smaller window overflows its track and drifts right/down.
 // Skip refits while typing: the on-screen keyboard shrinks the window and would shrink the whole dash.
 function fit() { if (/INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) return; const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight;
-  const s = Math.min(vw / 1280, vh / 720); stage.style.transform = `translate(-50%,-50%) scale(${s})`; }
+  const h = Math.round(Math.max(STAGE_MIN_H, Math.min(STAGE_MAX_H, STAGE_W * vh / vw)));
+  stage.style.height = h + "px";
+  const s = Math.min(vw / STAGE_W, vh / h); stage.style.transform = `translate(-50%,-50%) scale(${s})`;
+  const bi = $("#buildScreen"); if (bi) bi.textContent = `screen ${vw}\u00d7${vh} css px \u00b7 ${(devicePixelRatio || 1).toFixed(2)}x \u00b7 stage ${STAGE_W}\u00d7${h} at ${(s * 100).toFixed(0)}%`; }
 addEventListener("resize", fit); addEventListener("focusout", () => setTimeout(fit, 300)); addEventListener("orientationchange", () => setTimeout(fit, 250));
 addEventListener("load", fit); document.fonts?.ready.then(fit); fit();
 
