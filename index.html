@@ -53,6 +53,13 @@ input.cmd{flex:1;min-width:160px}
 #log .tx{color:var(--rl-link)} #log .rx{color:var(--rl-primary)} #log .er{color:var(--rl-danger)}
 .hint{font-size:12px;color:var(--rl-dim);line-height:1.5}
 .dtc{color:var(--rl-warn)}
+table.obdb{border-collapse:collapse;width:100%;font-size:13px}
+table.obdb th{font-weight:400;color:var(--rl-dim);text-align:left;font-size:11px;letter-spacing:.12em;border-bottom:1px solid var(--rl-line);padding:4px 8px}
+table.obdb td{padding:5px 8px;border-bottom:1px solid #0d2416;vertical-align:top}
+table.obdb td.v{font-size:20px;white-space:nowrap}
+table.obdb td.r{font-size:11px;color:var(--rl-dim);overflow-wrap:anywhere;max-width:220px}
+table.obdb tr.grp td{color:var(--rl-link);font-size:11px;letter-spacing:.14em;padding-top:10px}
+table.obdb tr.none td{opacity:.4}
 </style>
 </head>
 <body>
@@ -78,6 +85,7 @@ input.cmd{flex:1;min-width:160px}
   <button id="bProbe" disabled>PROBE</button>
   <button id="bWatch" disabled>WATCH</button>
   <button id="bSniff" disabled>SNIFF CAN</button>
+  <button id="bObdb" class="alt" disabled>OBDb SIGNALS</button>
   <button id="bDisc" disabled>DISCONNECT</button>
 </div>
 
@@ -96,9 +104,18 @@ input.cmd{flex:1;min-width:160px}
     <input id="mTrans" inputmode="numeric" placeholder="trans °F" style="width:110px">
     <input id="mOilT" inputmode="numeric" placeholder="oil °F" style="width:100px">
     <input id="mOilP" inputmode="numeric" placeholder="oil psi" style="width:100px">
+    <input id="mGear" inputmode="numeric" placeholder="gear" style="width:80px">
+    <input id="mOdo" inputmode="decimal" placeholder="odometer" style="width:120px">
     <button id="bMark" disabled>MARK</button>
     <span class="hint" id="mStat">Parked or stopped: type what the cluster shows, tap MARK. Each mark saves the exact time and the raw CAN bytes.</span>
   </div>
+</section>
+
+<section id="obdbSec">
+  <h2>OBDb SIGNALS (RAM 1500 DATASET) · COMPARE WITH THE CLUSTER</h2>
+  <p class="hint">Tap OBDb SIGNALS to ask the PCM, TCM and tire module for each signal the OBDb dataset lists for Rams up to 2017. Read-only requests, about every 20 s each. ANSWERS shows how many times each one replied; the ones that never answer are asked less often. MARK above also saves these values.</p>
+  <div style="overflow-x:auto"><table class="obdb" id="obdbTab"><thead><tr><th>SIGNAL</th><th>ASK</th><th>VALUE</th><th>RAW</th><th>ANSWERS</th></tr></thead><tbody></tbody></table></div>
+  <p class="hint">Signal definitions: <a href="https://github.com/OBDb/Ram-1500" style="color:var(--rl-link)">OBDb Ram-1500</a> (signalsets/v3), CC BY-SA 4.0. Not every entry fits a 2016 Hemi with the 8-speed; this drive tells us which do.</p>
 </section>
 
 <section>
@@ -284,6 +301,7 @@ async function pollLoop(){polling=true;const gen=++pollGen;   // a newer loop (a
     for(const p of list){if(!polling)break;try{const r=await q("01"+p);const b=bytesAfter(r,"41"+p);if(b&&b.length){const v=PIDS[p].f(b);live[p]=v;showVal(p,v);}else if(live[p]!=null){delete live[p];showVal(p,null);}}catch(e){log("Poll error: "+e.message,"er");polling=false;}}
     const now=Date.now();if(live["0D"]!=null){if(lastSpdT)obdMiles+=live["0D"]*((now-lastSpdT)/3600000);lastSpdT=now;$("obdMi").textContent=obdMiles.toFixed(2);}
     if(watching){await watchStep();await sniffStep();}
+    if(obdbOn)await obdbStep();
     if(recording)snapshot();
     await new Promise(r=>setTimeout(r,50));}
 }
@@ -315,7 +333,7 @@ async function restore(){await openDb();if(!db)return;try{const tx=db.transactio
   $("nSamp").textContent=samples.length;$("obdMi").textContent=obdMiles.toFixed(2);$("gpsMi").textContent=gpsMiles.toFixed(2);$("odoStart").value=d.odoStart||"";$("odoEnd").value=d.odoEnd||"";
   $("bExport").disabled=false;log("Restored "+samples.length+" samples from the last session. Export them before starting a new log.");}};}catch(e){}}
 
-function buildExport(){return {app:"RIG//LINK phase0",version:1,exported:new Date().toISOString(),recStart,meta,supported:[...supported],probes,sniffs,longLog,marks,
+function buildExport(){return {app:"RIG//LINK phase0",version:1,exported:new Date().toISOString(),recStart,meta,supported:[...supported],probes,sniffs,longLog,marks,obdb:obdbStat,
   odoStart:$("odoStart").value,odoEnd:$("odoEnd").value,obdMiles,gpsMiles,samples,rawLog:rawLog.slice(-3000),ua:navigator.userAgent};}
 function exportLog(){const blob=new Blob([JSON.stringify(buildExport())],{type:"application/json"});const a=document.createElement("a");
   const stamp=new Date().toISOString().slice(0,16).replace(/[:T]/g,"-");a.href=URL.createObjectURL(blob);a.download="riglink-drive-"+stamp+".json";document.body.appendChild(a);a.click();
@@ -438,10 +456,10 @@ function showDecode(){
 }
 $("bMark").onclick=()=>{
   const n=id=>{const v=parseFloat($(id).value);return isNaN(v)?null:v;};
-  const m={t:Date.now(),trans:n("mTrans"),oilT:n("mOilT"),oilP:n("mOilP"),coolant:live["05"],spd:live["0D"],c180:live.C180,c2a0:live.C2A0,c310:live.C310};
+  const m={t:Date.now(),trans:n("mTrans"),oilT:n("mOilT"),oilP:n("mOilP"),gear:n("mGear"),odo:n("mOdo"),coolant:live["05"],spd:live["0D"],c180:live.C180,c2a0:live.C2A0,c310:live.C310,obdb:obdbSnap()};
   marks.push(m);persist();
   $("mStat").textContent="Marked "+new Date(m.t).toLocaleTimeString()+" ("+marks.length+" so far). Raw trans byte "+(cByte("310",6)??"--")+".";
-  ["mTrans","mOilT","mOilP"].forEach(i=>$(i).value="");
+  ["mTrans","mOilT","mOilP","mGear","mOdo"].forEach(i=>$(i).value="");
 };
 async function listen(ms,filters){
   await q("STFCP");for(const [pat,mask] of filters)await q("STFAP "+pat+","+mask);
@@ -484,8 +502,117 @@ async function sniffStep(){
 }
 $("bSniff").onclick=sniffCan;
 
+/* ---------- OBDb signals: Mode 22 / service 21 IDs from the OBDb Ram-1500 dataset ----------
+   Source: https://github.com/OBDb/Ram-1500 signalsets/v3/default.json (CC BY-SA 4.0), entries valid up to
+   2017 (or with no year limit) on the PCM (7E0), TCM (7E1) and tire module (742). The dataset doesn't say which
+   engine or transmission each one is for, so this drive finds out which ones this truck answers.
+   f = OBDb fmt: bix (bit offset in the reply data), len (bits), mul, div, add, sign, map.
+   Every request is a read. Values are kept in the samples as "O<key>" (raw hex). */
+const OBDB=[
+  {g:"GEAR"},
+  {k:"T5503",n:"Current gear",tx:"7E1",rx:"7E9",svc:"22",id:"5503",fc:1,f:{bix:4,len:4,map:{0:"N",1:"1",2:"2",3:"3",4:"4",5:"5",6:"6",7:"7",8:"8",11:"R",13:"P"}}},
+  {k:"T5504",n:"Target gear",tx:"7E1",rx:"7E9",svc:"22",id:"5504",fc:1,f:{bix:4,len:4,map:{0:"N",1:"1",2:"2",3:"3",4:"4",5:"5",6:"6",7:"7",8:"8",11:"R",13:"P"}}},
+  {k:"T3C22",n:"Current gear (÷10)",tx:"7E1",rx:"7E9",svc:"22",id:"3C22",f:{len:8,div:10}},
+  {k:"PA0A0",n:"Gear, actual (PCM)",tx:"7E0",rx:"7E8",svc:"22",id:"A0A0",f:{len:8}},
+  {k:"PA09F",n:"Gear, commanded (PCM)",tx:"7E0",rx:"7E8",svc:"22",id:"A09F",f:{len:8}},
+  {k:"PB09B",n:"Converter lock status",tx:"7E0",rx:"7E8",svc:"22",id:"B09B",f:{len:8}},
+  {g:"TRANS TEMP"},
+  {k:"T04FE",n:"ATF temp",tx:"7E1",rx:"7E9",svc:"22",id:"04FE",u:"F",f:{len:8,mul:1.8,add:-40}},
+  {k:"T08DF",n:"ATF temp",tx:"7E1",rx:"7E9",svc:"22",id:"08DF",u:"C",f:{len:8,add:-40}},
+  {k:"T5043",n:"ATF temp",tx:"7E1",rx:"7E9",svc:"22",id:"5043",u:"C",f:{len:8,add:-40}},
+  {k:"TL18",n:"ATF temp (3rd gen)",tx:"7E1",rx:"7E9",svc:"21",id:"18",fc:1,u:"F",f:{len:16,div:64,add:-40}},
+  {k:"TL5C",n:"ATF temp (3rd gen v2)",tx:"7E1",rx:"7E9",svc:"21",id:"5C",fc:1,u:"C",f:{bix:32,len:8,add:-50}},
+  {k:"TL72",n:"ATF temp",tx:"7E1",rx:"7E9",svc:"21",id:"72",u:"F",f:{bix:32,len:16,div:64}},
+  {k:"TL30",n:"ATF temp v3",tx:"7E1",rx:"7E9",svc:"21",id:"30",u:"C",f:{bix:88,len:8,add:-50}},
+  {k:"TL3A",n:"Trans sump temp",tx:"7E1",rx:"7E9",svc:"21",id:"3A",u:"F",f:{bix:72,len:16,div:64}},
+  {k:"TL0A",n:"Trans temp v2",tx:"7E1",rx:"7E9",svc:"21",id:"0A",u:"F",f:{bix:128,len:8,mul:1.8,add:-58}},
+  {k:"PA002",n:"ATF temp (PCM)",tx:"7E0",rx:"7E8",svc:"22",id:"A002",u:"F",f:{len:8,mul:1.8,add:-58}},
+  {k:"PB010",n:"ATF temp (PCM)",tx:"7E0",rx:"7E8",svc:"22",id:"B010",u:"F",f:{len:16,div:64}},
+  {k:"PA0A3",n:"Trans sump temp (PCM)",tx:"7E0",rx:"7E8",svc:"22",id:"A0A3",u:"F",f:{len:16,mul:9,div:640}},
+  {k:"PA0A4",n:"Converter temp (PCM)",tx:"7E0",rx:"7E8",svc:"22",id:"A0A4",u:"F",f:{len:16,mul:9,div:320}},
+  {k:"PL18",n:"ATF temp v2 (PCM)",tx:"7E0",rx:"7E8",svc:"21",id:"18",u:"F",f:{len:16,div:64}},
+  {g:"OIL"},
+  {k:"P022A",n:"Oil pressure",tx:"7E0",rx:"7E8",svc:"22",id:"022A",u:"psi",f:{len:8,mul:29,div:50}},
+  {k:"PL62P",n:"Oil pressure",tx:"7E0",rx:"7E8",svc:"21",id:"62",u:"kPa",f:{len:16}},
+  {k:"PL62T",n:"Oil temp",tx:"7E0",rx:"7E8",svc:"21",id:"62",u:"C",f:{bix:56,len:16,div:10,add:-273.14}},
+  {k:"PL2D",n:"Oil temp",tx:"7E0",rx:"7E8",svc:"21",id:"2D",u:"F",f:{bix:56,len:8,mul:9,div:5,add:-83}},
+  {k:"P069F",n:"VVT oil temp",tx:"7E0",rx:"7E8",svc:"22",id:"069F",u:"C",f:{len:8,add:-64}},
+  {g:"ODOMETER + RUN TIME"},
+  {k:"P03BC",n:"Odometer",tx:"7E0",rx:"7E8",svc:"22",id:"03BC",u:"km",f:{len:32,div:1000}},
+  {k:"P043B",n:"Odometer (coarse)",tx:"7E0",rx:"7E8",svc:"22",id:"043B",u:"mi",f:{len:16,mul:8.192}},
+  {k:"S01A6",n:"Odometer (standard PID A6)",tx:"7DF",rx:"7E8",svc:"01",id:"A6",u:"km",f:{len:32,div:10}},
+  {k:"S017F",n:"Total engine run time (PID 7F)",tx:"7DF",rx:"7E8",svc:"01",id:"7F",u:"h",f:{bix:8,len:32,div:3600}},
+  {g:"OTHER"},
+  {k:"P0ECA",n:"MDS (4-cylinder mode) active",tx:"7E0",rx:"7E8",svc:"22",id:"0ECA",f:{bix:4,len:1,map:{0:"off",1:"ON"}}},
+  {g:"TIRES (likely not on this port)"},
+  {k:"WA077FL",n:"Tire pressure FL",tx:"742",rx:"4C2",svc:"22",id:"A077",fc:2,u:"psi",f:{bix:24,len:8}},
+  {k:"WA077FR",n:"Tire pressure FR",tx:"742",rx:"4C2",svc:"22",id:"A077",fc:2,u:"psi",f:{bix:32,len:8}},
+  {k:"WA077RL",n:"Tire pressure RL",tx:"742",rx:"4C2",svc:"22",id:"A077",fc:2,u:"psi",f:{bix:40,len:8}},
+  {k:"WA077RR",n:"Tire pressure RR",tx:"742",rx:"4C2",svc:"22",id:"A077",fc:2,u:"psi",f:{bix:48,len:8}},
+];
+// One request per distinct (module, service, ID); several signals can share a reply.
+const OBDB_REQ=(()=>{const m=new Map();for(const s of OBDB){if(s.g)continue;const rk=s.tx+" "+s.svc+s.id;
+  if(!m.has(rk))m.set(rk,{rk,tx:s.tx,rx:s.rx,svc:s.svc,id:s.id,fc:s.fc,sigs:[],asked:0,ok:0,last:null,lastErr:""});m.get(rk).sigs.push(s);}return [...m.values()];})();
+let obdbOn=false,obdbIdx=0,obdbCycle=0,obdbStat={};
+// Pull an unsigned (or signed) number out of the reply bits, big-endian, like OBDb does.
+function obdbBits(hex,bix,len,sign){let v=0n;for(let i=0;i<len;i++){const b=bix+i,byte=b>>3;if(byte*2+2>hex.length)return null;
+    v=(v<<1n)|BigInt((parseInt(hex.substr(byte*2,2),16)>>(7-(b&7)))&1);}
+  let n=Number(v);if(sign&&len>0&&n>=2**(len-1))n-=2**len;return n;}
+function obdbDecode(s,hex){const f=s.f;const raw=obdbBits(hex,f.bix||0,f.len,f.sign);if(raw==null)return null;
+  if(f.map)return {txt:f.map[raw]!=null?f.map[raw]:"? ("+raw+")",raw};
+  const v=raw*(f.mul||1)/(f.div||1)+(f.add||0);
+  // Show what the cluster shows: °F, psi, miles.
+  let txt;switch(s.u){
+    case "C":txt=c2f(v).toFixed(0)+"°F";break;
+    case "F":txt=v.toFixed(0)+"°F";break;
+    case "kPa":txt=(v*0.145038).toFixed(0)+" psi";break;
+    case "psi":txt=v.toFixed(0)+" psi";break;
+    case "km":txt=(v*0.621371).toFixed(1)+" mi";break;
+    case "mi":txt=v.toFixed(0)+" mi";break;
+    case "h":txt=v.toFixed(1)+" h";break;
+    default:txt=String(Math.round(v*100)/100);}
+  return {txt,raw,v};}
+function obdbTable(){const tb=$("obdbTab").tBodies[0];tb.innerHTML="";
+  for(const s of OBDB){const tr=document.createElement("tr");
+    if(s.g){tr.className="grp";const td=document.createElement("td");td.colSpan=5;td.textContent=s.g;tr.appendChild(td);tb.appendChild(tr);continue;}
+    tr.id="ob"+s.k;const cells=[s.n,(s.tx==="7DF"?"":s.tx+" ")+s.svc+" "+s.id,"--","","0/0"];
+    cells.forEach((c,i)=>{const td=document.createElement("td");td.textContent=c;if(i===2)td.className="v";if(i===3)td.className="r";if(i===1)td.className="r";tr.appendChild(td);});
+    tb.appendChild(tr);}}
+function obdbShow(req){for(const s of req.sigs){const tr=$("ob"+s.k);if(!tr)continue;const td=tr.children;
+  if(req.last!=null){const d=obdbDecode(s,req.last);td[2].textContent=d?d.txt:"(short reply)";td[3].textContent=req.last+(d&&!s.f.map?"  · raw "+d.raw:"");}
+  else{td[2].textContent=req.asked?"no answer":"--";td[3].textContent=req.lastErr;}
+  td[4].textContent=req.ok+"/"+req.asked;tr.className=req.asked>=2&&!req.ok?"none":"";}}
+function obdbSnap(){const o={};for(const r of OBDB_REQ)if(r.last!=null)for(const s of r.sigs){const d=obdbDecode(s,r.last);if(d)o[s.k]=d.v!=null?Math.round(d.v*100)/100:d.txt;}return o;}
+// A few requests per poll loop. IDs that never answered after 2 tries are only asked every 10th round.
+async function obdbStep(){
+  let hdr=null,special=false;
+  try{await q("ATH1");
+    for(let n=0;n<5&&obdbOn;n++){
+      const i=obdbIdx++%OBDB_REQ.length;if(i===0)obdbCycle++;const r=OBDB_REQ[i];
+      if(r.asked>=2&&!r.ok&&obdbCycle%10!==1){n--;if(OBDB_REQ.every(x=>x.asked>=2&&!x.ok))break;continue;}
+      if(hdr!==r.tx){
+        if(special){await q("ATCRA");await q("ATFCSM0");special=false;}
+        await q("ATSH"+r.tx);hdr=r.tx;
+        // Tire module answers on 4C2: listen for it and send flow control to 742 (OBDb notes it needs this).
+        if(r.fc===2){await q("ATCRA"+r.rx);await q("ATFCSH"+r.tx);await q("ATFCSD300000");await q("ATFCSM1");special=true;}}
+      const resp=await q(r.svc+r.id,r.svc==="01"?1500:800);r.asked++;
+      const v=mode22(resp,r.id,r.rx,r.svc);
+      if(v!=null){r.ok++;r.last=v;if(v.length<=64)live["O"+r.rk.replace(/ /g,"")]=v;}
+      else{const neg=new RegExp(r.rx+"0[0-9A-F]7F"+r.svc+"([0-9A-F]{2})").exec(hexOnly(resp).replace(/[^0-9A-F]/g,""));
+        r.lastErr=neg?"refused (code "+neg[1]+")":(/NO ?DATA/i.test(resp)?"NO DATA":resp.startsWith("TIMEOUT")?"timeout":"no reply");
+        if(r.last!=null&&r.ok){r.last=null;}delete live["O"+r.rk.replace(/ /g,"")];}
+      obdbStat[r.rk]={asked:r.asked,ok:r.ok,last:r.last,err:r.lastErr};
+      obdbShow(r);}
+  }catch(e){log("OBDb error: "+e.message,"er");}
+  try{if(special){await q("ATCRA");await q("ATFCSM0");}await q("ATH0");await q("ATSH7DF");}catch(e){}
+}
+$("bObdb").onclick=()=>{obdbOn=!obdbOn;$("bObdb").textContent=obdbOn?"STOP OBDb":"OBDb SIGNALS";
+  if(obdbOn){if(!recording)$("bRec").click();log("Reading "+OBDB_REQ.length+" OBDb requests in rotation alongside the gauges.");}
+  else{log("OBDb signals stopped.");persist();}};
+obdbTable();
+
 /* ---------- UI wiring ---------- */
-function onConnected(){["bRec","bDtc","bDisc","bSend","bProbe","bWatch","bSniff","bMark"].forEach(i=>$(i).disabled=false);$("bConnect").disabled=true;$("bDemo").disabled=true;
+function onConnected(){["bRec","bDtc","bDisc","bSend","bProbe","bWatch","bSniff","bMark","bObdb"].forEach(i=>$(i).disabled=false);$("bConnect").disabled=true;$("bDemo").disabled=true;
   if(!recording)$("bRec").click();log("Logging started automatically. Tap STOP LOG to pause.");}
 // Link dropped. Unless DISCONNECT was tapped, keep the log and WATCH going and reconnect to the same adapter (no picker).
 let userDisc=false,relinking=false;
@@ -505,7 +632,7 @@ async function onLinkLost(t){
 }
 async function reinit(){await q("ATZ",5000);await q("ATE0");await q("ATL0");await q("ATS0");await q("ATH0");await q("ATSP6");}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")persist();});
-function onDisconnected(){polling=false;elm=null;setDot("dObd","err","OBD: DISCONNECTED","sObd");["bDtc","bDisc","bSend","bProbe","bWatch","bSniff"].forEach(i=>$(i).disabled=true);watching=false;$("bWatch").textContent="WATCH";$("bConnect").disabled=false;$("bDemo").disabled=false;}
+function onDisconnected(){polling=false;elm=null;setDot("dObd","err","OBD: DISCONNECTED","sObd");["bDtc","bDisc","bSend","bProbe","bWatch","bSniff","bObdb"].forEach(i=>$(i).disabled=true);watching=false;obdbOn=false;$("bObdb").textContent="OBDb SIGNALS";$("bWatch").textContent="WATCH";$("bConnect").disabled=false;$("bDemo").disabled=false;}
 async function start(transport){
   try{userDisc=false;elm=transport;await elm.connect();onConnected();startGps();keepAwake();await init();pollLoop();}
   catch(e){log("Connect failed: "+e.message,"er");setDot("dObd","err","OBD: "+(e.name==="NotFoundError"?"NO DEVICE PICKED":"ERROR"),"sObd");elm=null;}
