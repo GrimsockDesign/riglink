@@ -37,11 +37,14 @@ const SAMPLE = {
 function load() { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } }
 function save(d) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch {} }
 
+// "113,893", 113893 or "113893 mi" all read as 113893.
+const num = v => parseFloat(String(v ?? "").replace(/[^\d.]/g, "")) || 0;
 function fromBaseline(b) {
   return {
     sample: !!b.sample,
     vehicle: b.vehicle || {},
-    odo: b.vehicle?.odometer_mi_approx || 0,
+    // The baseline can carry odometer_mi (exact) and odometer_mi_approx; an odometer only goes up, so take the higher.
+    odo: Math.max(num(b.vehicle?.odometer_mi), num(b.vehicle?.odometer_mi_approx)),
     history: (b.service_history || []).map(h => ({ item: h.item, mi: h.odometer_mi ?? null, date: h.date || null, note: h.note || "", approx: !!h.approx })),
     issues: b.open_issues || [], planned: b.planned || [], deletes: b.deletes || [], mods: b.mods || {}, electrical: b.electrical || null,
   };
@@ -62,6 +65,8 @@ const ST_LABEL = { overdue: "OVERDUE", soon: "DUE SOON", unknown: "NO RECORD", o
 
 export function initMaint({ root, say, chime }) {
   let d = load() || fromBaseline(SAMPLE); let tab = "schedule"; let selId = null;
+  // Older builds read only odometer_mi_approx, so an exact odometer_mi in an imported baseline was ignored.
+  if (!d.sample && num(d.vehicle?.odometer_mi) > d.odo) { d.odo = num(d.vehicle.odometer_mi); save(d); }
 
   root.innerHTML = `
     <div class="mt-left tile">
@@ -137,7 +142,7 @@ export function initMaint({ root, say, chime }) {
 
   function editOdo() {
     openFormRaw(`<div class="lbl">UPDATE ODOMETER</div><label class="fl">MILES<input id="fOdo" inputmode="numeric" value="${d.odo}"></label>
-      <p class="hint">Once the CX is connected this comes from the truck (or GPS) automatically.</p>`, () => {
+      <p class="hint">Type what the cluster shows. The truck doesn't share its odometer over OBD (yet), so the dash adds miles driven to this number.</p>`, () => {
       const v = parseInt($("#fOdo", root).value.replace(/\D/g, ""), 10); if (v > 0) { d.odo = v; persist(); say(`Odometer set to ${fmt(v)} mi.`); }
     });
   }
@@ -165,12 +170,12 @@ export function initMaint({ root, say, chime }) {
   $("#mtFile", root).onchange = async e => {
     const file = e.target.files[0]; if (!file) return;
     try { const b = JSON.parse(await file.text()); d = fromBaseline(b); d.sample = false; save(d); selId = null; render();
-      say(`Baseline imported: ${d.history.length} service records, ${Object.entries(d.mods).filter(([k]) => !k.startsWith("aux_")).flatMap(([, v]) => v).length} mods. Stored on this tablet only.`); chime("msg"); }
-    catch (err) { say("That file isn't a RIG//LINK baseline. Expected the truck-baseline.json file.", "warn"); }
+      say(`Baseline imported: odometer ${fmt(d.odo)} mi, ${d.history.length} service records, ${Object.entries(d.mods).filter(([k]) => !k.startsWith("aux_")).flatMap(([, v]) => v).length} mods. Stored on this tablet only.`); chime("msg"); }
+    catch (err) { say(`Couldn't read that baseline (${err.message}). Numbers in the file can't have commas: write 113893, not 113,893.`, "warn"); }
     e.target.value = "";
   };
   function exportData() {
-    const out = { vehicle: { ...d.vehicle, odometer_mi_approx: d.odo }, service_history: d.history.map(h => ({ item: h.item, odometer_mi: h.mi, approx: h.approx || undefined, date: h.date || undefined, note: h.note || undefined })),
+    const out = { vehicle: { ...d.vehicle, odometer_mi: Math.round(d.odo), odometer_mi_approx: Math.round(d.odo), odometer_as_of: new Date().toISOString().slice(0, 10) }, service_history: d.history.map(h => ({ item: h.item, odometer_mi: h.mi, approx: h.approx || undefined, date: h.date || undefined, note: h.note || undefined })),
       open_issues: d.issues, planned: d.planned, deletes: d.deletes, mods: d.mods, electrical: d.electrical };
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: "application/json" }));
     a.download = `riglink-maint-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
@@ -182,6 +187,7 @@ export function initMaint({ root, say, chime }) {
   persist = () => { _persist(); listeners.forEach(f => f()); };
   return {
     getOdo: () => d.odo,
+    editOdo,
     addMiles(mi) { d.odo = Math.round((d.odo + mi) * 10) / 10; persist(); },
     // THIS truck, from the imported baseline (kept on this tablet only), as plain text for RAVEN.
     getProfile() {

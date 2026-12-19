@@ -166,5 +166,6 @@ export function initVoice({ raven, prefs, savePrefs, say, chime, onListen = () =
     } finally { warming = false; }
   }
 
-  return { listen, speak, filler, unlock, alert, warmClips, stopSpeaking, available: !!SR, isListening: () => listening };
+  const isSpeaking = () => !audio.paused || (("speechSynthesis" in window) && speechSynthesis.speaking);
+  return { isSpeaking, listen, speak, filler, unlock, alert, warmClips, stopSpeaking, available: !!SR, isListening: () => listening };
 }

@@ -2,6 +2,15 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v1.2.2: link drops, ODO, trans temp note (Dec 19)
+- OBD link no longer gets stuck. Every Bluetooth step now has a time limit (connect 12 s, adapter start-up 20 s, each write 2.5 s), so a hung step can't freeze the gauges or the reconnect loop.
+- New watchdog: if the CX stops answering for 10 s without Bluetooth reporting a drop, the dash drops the link itself and reconnects (it used to sit there with "--" forever).
+- Reconnects no longer risk adding a second listener to the adapter, which would have fed every reply in twice.
+- SYS > BUILD has a LINK LOG: each drop with its cause (Bluetooth dropped or adapter stopped answering) and what was going on at that moment (waiting on RAVEN, mic open, voice playing, app in background), plus how long the reconnect took. Kept on the tablet.
+- ODO: the baseline import now reads `odometer_mi` as well as `odometer_mi_approx` and keeps the higher one; it used to read only the approx field. A baseline that was already imported with a higher `odometer_mi` is fixed on start-up. Numbers with commas ("113,893") are accepted, and a file that won't parse says why.
+- Tap ODO on the DASH to correct it (opens the MAINT odometer form). EXPORT writes `odometer_mi` and the date.
+- RAVEN is told the trans temp is an estimate that read 205 against the cluster's 102 at idle on Dec 19, and that the odometer is the MAINT number plus miles driven, not read from the truck.
+
 ## Phase 0 test page: OBDb SIGNALS probe (Dec 19)
 - New OBDb SIGNALS button and table on the Phase 0 page. It reads, in rotation alongside the gauges, the Ram 1500 signals from the OBDb dataset (github.com/OBDb/Ram-1500, CC BY-SA 4.0) that apply up to 2017: current/target gear (TCM 22 5503, 5504, 3C22; PCM A0A0, A09F), converter lock, 14 transmission temperature candidates on the TCM and PCM, oil pressure and oil temp (PCM 22 022A, 21 62, 21 2D, 22 069F), odometer (PCM 22 03BC, 043B, PID A6), total engine run time (PID 7F), MDS active and tire pressures (742 22 A077).
 - Each row shows the decoded value in °F, psi or miles, the raw reply, and how many times it answered. IDs that never answer are asked less often.
