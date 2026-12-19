@@ -8,6 +8,8 @@
 const SERVICES = [0xfff0, 0xffe0, 0x18f0, "e7810a71-73ae-499d-8c15-faa9aef0c3f2"];
 const c2f = c => c * 9 / 5 + 32;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Reject if a Bluetooth step hangs (Android Chrome can leave a GATT call waiting forever).
+const within = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + " timed out")), ms))]);
 
 // PID -> [sample key, decode(bytes)]
 const PIDS = {
@@ -50,7 +52,7 @@ export function decodeDtcs(resp, mode = "43") {
 
 /* ---------- Web Bluetooth transport ---------- */
 export class BleTransport {
-  constructor() { this.buf = ""; this.waiter = null; this.dec = new TextDecoder(); this.onLost = null; }
+  constructor() { this.buf = ""; this.waiter = null; this.dec = new TextDecoder(); this.onLost = null; this.onRx = e => this.onData(e.target.value); }
   static supported() { return !!navigator.bluetooth; }
   // Picker shows OBDLink adapters only; showAll lists every nearby device (other adapters).
   static async pick(showAll) {
@@ -64,15 +66,21 @@ export class BleTransport {
   get name() { return this.device?.name || "OBD adapter"; }
   async open(device) {
     if (this.device !== device) { this.device = device; device.addEventListener("gattserverdisconnected", () => this.onLost && this.onLost()); }
-    const server = await device.gatt.connect();
+    let server;
+    try { server = await within(device.gatt.connect(), 12000, "Bluetooth connect"); }
+    catch (e) { try { device.gatt.disconnect(); } catch {} throw e; }
     let svc = null;
     for (const s of SERVICES) { try { svc = await server.getPrimaryService(s); break; } catch {} }
     if (!svc) throw new Error("No OBD service on " + this.name);
     const chars = await svc.getCharacteristics();
     this.rx = chars.find(c => c.properties.notify); this.tx = chars.find(c => c.properties.write || c.properties.writeWithoutResponse);
     if (!this.rx || !this.tx) throw new Error("Adapter is missing notify/write characteristics");
-    await this.rx.startNotifications();
-    this.rx.addEventListener("characteristicvaluechanged", e => this.onData(e.target.value));
+    // One listener only: Chrome can hand back the same characteristic after a reconnect, and a second
+    // listener would feed every reply in twice.
+    this.rx.removeEventListener("characteristicvaluechanged", this.onRx);
+    this.rx.addEventListener("characteristicvaluechanged", this.onRx);
+    await within(this.rx.startNotifications(), 8000, "Adapter notifications");
+    this.buf = ""; this.waiter = null;
   }
   onData(v) {
     this.buf += this.dec.decode(v); const i = this.buf.indexOf(">");
@@ -82,7 +90,7 @@ export class BleTransport {
     return new Promise(async (res, rej) => {
       this.buf = ""; this.waiter = { res, t: setTimeout(() => { this.waiter = null; res("TIMEOUT:" + this.buf); }, timeout) };
       const data = new TextEncoder().encode(cmd + "\r");
-      try { if (this.tx.properties.write) await this.tx.writeValueWithResponse(data); else await this.tx.writeValueWithoutResponse(data); }
+      try { await within(this.tx.properties.write ? this.tx.writeValueWithResponse(data) : this.tx.writeValueWithoutResponse(data), 2500, "Adapter write"); }
       catch (e) { if (this.waiter) clearTimeout(this.waiter.t); this.waiter = null; rej(e); }
     });
   }
@@ -95,16 +103,23 @@ export class ObdLink {
   constructor({ transport, onState = () => {}, log = () => {} }) {
     this.t = transport; this.onState = onState; this.log = log;
     this.v = {}; this.at = {}; this.state = "off"; this.gen = 0; this.ops = Promise.resolve(); this.userClosed = false; this.misses = 0;
-    this.t.onLost = () => this.lost();
+    this.t.onLost = () => this.lost("Bluetooth dropped");
+    this.lastReply = 0;
+    // Watchdog: if the adapter stops answering without Bluetooth reporting a drop (a stalled link),
+    // force a clean reconnect instead of sitting there with frozen gauges.
+    setInterval(() => {
+      if (!["live", "noengine"].includes(this.state) || this.userClosed) return;
+      if (Date.now() - this.lastReply > 10000) { this.log("Adapter silent 10 s: forcing a reconnect"); this.lost("adapter stopped answering", true); }
+    }, 2000);
   }
   set(state, extra = {}) { const prev = this.state; this.state = state; this.onState(state, { name: this.t.name, prev, ...extra }); }
-  q(cmd, timeout) { return this.t.send(cmd, timeout); }
+  async q(cmd, timeout) { const r = await this.t.send(cmd, timeout); if (!r.startsWith("TIMEOUT:")) this.lastReply = Date.now(); return r; }
   // run one adapter conversation at a time (poll step, CAN listen, code read)
   op(fn) { const p = this.ops.then(fn); this.ops = p.catch(() => {}); return p; }
 
   async connect(device) {
     this.userClosed = false; this.set("connecting");
-    await this.t.open(device); await this.init(); this.set("live"); this.run();
+    await this.t.open(device); await this.init(); this.lastReply = Date.now(); this.set("live"); this.run();
   }
   async init() {
     await this.q("ATZ", 5000); for (const c of ["ATE0", "ATL0", "ATS0", "ATH0", "ATCAF1"]) await this.q(c);
@@ -113,15 +128,18 @@ export class ObdLink {
   }
   close() { this.userClosed = true; this.gen++; this.t.close(); this.set("off"); }
 
-  async lost() {
-    if (this.userClosed || this.state === "reconnecting") return;
+  // cause: what we saw ("Bluetooth dropped" or "adapter stopped answering"); hard: drop the Bluetooth link first.
+  async lost(cause = "Bluetooth dropped", hard = false) {
+    if (this.userClosed || this.state === "reconnecting" || this.state === "off") return;
     this.gen++; this.ops = Promise.resolve();
     const t0 = Date.now(); let n = 0;
+    this.set("reconnecting", { n: 1, since: t0, cause, wasLive: true });
+    if (hard) { this.t.close(); await sleep(1500); }
     while (!this.userClosed) {
-      n++; this.set("reconnecting", { n, since: t0 });
+      n++; if (n > 1) this.set("reconnecting", { n, since: t0, cause });
       await sleep(Date.now() - t0 < 60000 ? 3000 : 10000);   // quick tries for a minute, then every 10 s while the app stays open
       if (this.userClosed) return;
-      try { await this.t.open(this.t.device); await this.init(); this.set("live", { reconnected: true, after: Date.now() - t0 }); this.run(); return; }
+      try { await this.t.open(this.t.device); await within(this.init(), 20000, "Adapter start-up"); this.lastReply = Date.now(); this.set("live", { reconnected: true, after: Date.now() - t0 }); this.run(); return; }
       catch (e) { this.log("Reconnect try " + n + ": " + e.message); }
     }
   }

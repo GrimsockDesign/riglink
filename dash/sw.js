@@ -2,7 +2,7 @@
 // App files: try the network first (so updates arrive), fall back to the cache when offline or slow.
 // Both skip the browser's HTTP cache (GitHub Pages lets it keep files 10 min), so an update never mixes old and new files.
 // Fonts: cache first. RAVEN Worker calls and anything else cross-origin: not touched.
-const VERSION = "rl-v1.2.1";
+const VERSION = "rl-v1.2.2";
 const SHELL = ["./", "index.html", "theme.css", "dash.css", "app.js", "obd.js", "sim.js", "diag.js", "maint.js", "pretrip.js", "log.js", "raven.js", "voice.js", "truck.js", "intent.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-192.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png"];
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];

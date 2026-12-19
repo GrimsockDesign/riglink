@@ -291,12 +291,38 @@ function makeLink() {
       setStatus();
       if (st === "live" && i.reconnected) { say("Welcome back, Commander. Link restored.", "boot", true); if (greeted) voice.speak("Welcome back, Commander. Link restored."); }
       if (st === "live" && !hadLive) { hadLive = true; setTimeout(() => diag.scanLive(true), 4000); }
-      if (st === "reconnecting" && i.n === 1) say("Lost the OBD link. Reconnecting on my own; gauges show -- until it's back.", "warn", true);
+      if (st === "reconnecting" && i.n === 1) { say("Lost the OBD link. Reconnecting on my own; gauges show -- until it's back.", "warn", true); linkEvent("LOST", i.cause); }
+      if (st === "live" && i.reconnected) linkEvent("BACK", `after ${Math.round(i.after / 1000)} s`);
       if (st === "live" && i.prev === "noengine") say("Engine's running. Gauges are live.", "", true);
       if (st === "noengine") say("Adapter is up, but the truck isn't answering. Engine off? I'll pick it up when it starts.", "", true);
       $("#srcNote").textContent = st === "live" ? `Live from ${i.name}. Trans, oil temp and oil pressure come from the truck's own CAN messages.` : $("#srcNote").textContent;
     } });
   return link;
+}
+// Link log (SYS > LINK LOG): every drop, with what RAVEN and the tablet were doing at that moment,
+// so a pattern (mic open, voice playing, waiting on RAVEN) shows up after a drive. Kept on the tablet.
+const LINKLOG = "rl-linklog-v1";
+let linkLog = (() => { try { return JSON.parse(localStorage.getItem(LINKLOG)) || []; } catch { return []; } })();
+function linkEvent(kind, cause) {
+  const busy = [];
+  if (kind === "LOST") {
+    if (typeof raven !== "undefined" && raven.isBusy()) busy.push("waiting on RAVEN");
+    if (typeof voice !== "undefined" && voice.isListening()) busy.push("mic open");
+    if (typeof voice !== "undefined" && voice.isSpeaking()) busy.push("voice playing");
+    if (document.visibilityState !== "visible") busy.push("app in background");
+    if (!busy.length) busy.push("RAVEN idle");
+  }
+  linkLog.push({ t: Date.now(), kind, cause: cause || "", ctx: busy.join(", ") });
+  linkLog = linkLog.slice(-40);
+  try { localStorage.setItem(LINKLOG, JSON.stringify(linkLog)); } catch {}
+  renderLinkLog();
+}
+function renderLinkLog() {
+  const el = $("#linkLog"); if (!el) return;
+  const drops = linkLog.filter(e => e.kind === "LOST");
+  const since = Date.now() - 86400000, today = drops.filter(e => e.t > since).length;
+  $("#linkLogSum").textContent = drops.length ? `${today} drop${today === 1 ? "" : "s"} in the last 24 h · ${drops.length} logged` : "No drops logged.";
+  el.textContent = linkLog.slice(-8).reverse().map(e => `${new Date(e.t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}  ${e.kind}  ${e.cause}${e.ctx ? " · " + e.ctx : ""}`).join("\n");
 }
 async function pickOrRemembered(showAll) {
   if (!showAll) { const devs = await BleTransport.remembered(); const d = devs.find(x => /obd/i.test(x.name || "")) || devs[0]; if (d) return d; }
@@ -348,6 +374,10 @@ $$("#jumpBtns button").forEach(b => b.onclick = () => { sim.jump(b.dataset.jump)
 /* ---------------- main loop ---------------- */
 let last = performance.now(), tripMi = 0, acc = 0, lastSample = null, diagAcc = 0, tripStart = Date.now(), tripPeak = 0, tripAlerts = 0;
 const maint = initMaint({ root: $(".view.maint"), say, chime });
+// Tap ODO on the DASH to correct it (opens the MAINT odometer form).
+$("#odo").parentElement.onclick = () => { $(".rail button[data-view=maint]")?.click(); maint.editOdo(); };
+$("#linkLogClear").onclick = () => { linkLog = []; try { localStorage.removeItem(LINKLOG); } catch {} renderLinkLog(); };
+renderLinkLog();
 const diag = initDiag({ root: $(".view.diag"), getSample: () => lastSample, say, chime,
   liveLink: () => (src === "live" && link && link.state === "live" ? link : null) });
 const tripLog = initLog({ root: $(".view.log"), maint, say, chime,

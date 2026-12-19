@@ -427,3 +427,7 @@ body.raven-maint #aiWho { opacity: .35; }
 
 /* 16:9 screens (stage under 770 tall): the rail already says SYS, so drop the heading to keep SYS on one screen */
 .stage.short .sys > h2{display:none}
+/* v1.2.2: SYS link log, tappable ODO */
+.link-log{margin:0;font-size:11px;line-height:1.35;white-space:pre-wrap;max-height:6.8em;overflow:hidden;color:var(--rl-dim, inherit)}
+.odo-tap{cursor:pointer}
+.sys-card .mini{margin-left:8px;padding:2px 8px;font-size:10px;min-height:0}
