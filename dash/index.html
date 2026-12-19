@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Share+Tech+Mono&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Share+Tech+Mono&display=swap">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="dash.css">
 </head>
@@ -41,29 +41,36 @@
   <main class="main">
     <!-- DASH -->
     <section class="view dash" data-view="dash">
-      <div class="cluster tile" id="cluster">
-        <div class="lbl">SPEED</div>
+      <!-- priority 1: what you glance at while driving -->
+      <div class="tile pri rpmT" id="cluster">
+        <div class="top"><span class="lbl">RPM</span><span class="state" id="rpmState">&nbsp;</span></div>
+        <div class="big"><span class="pv" id="rpmVal">0</span></div>
+        <div class="rpm" id="rpm"></div>
+        <div class="rpm-scale"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span></div>
+      </div>
+      <div class="tile pri gearT">
+        <div class="top"><span class="lbl">GEAR</span><span class="state" id="gearSrc">&nbsp;</span></div>
         <div class="seg" id="seg"></div>
-        <div class="speed-unit">MPH</div>
-        <div class="rpm-wrap">
-          <div class="row-lbl"><span class="lbl">RPM &times;1000</span><span class="mono" id="rpmVal">0</span></div>
-          <div class="rpm" id="rpm"></div>
-          <div class="rpm-scale"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span></div>
-        </div>
-        <div class="mini">
-          <div><span class="lbl">GEAR</span><b id="gear">P</b></div>
-          <div><span class="lbl">LOAD</span><b id="load">0</b><small>%</small></div>
+      </div>
+      <div class="tile pri loadT">
+        <div class="top"><span class="lbl">LOAD</span><span class="state">ENGINE</span></div>
+        <div class="big"><span class="pv" id="load">0</span><span class="unit">%</span></div>
+        <div class="lbar"><b id="loadBar"></b></div>
+      </div>
+      <div class="tile g hero" data-k="trans"></div>
+
+      <!-- priority 2: RAVEN watches these and speaks up -->
+      <div class="med">
+        <div class="tile g m" data-k="oilp"></div>
+        <div class="tile g m" data-k="oil"></div>
+        <div class="tile g m" data-k="cool"></div>
+        <div class="tile g m" data-k="volts"></div>
+        <div class="tile g m" data-k="fuel"></div>
+        <!-- priority 3: the cluster has these -->
+        <div class="lo">
+          <div><span class="lbl">SPEED</span><b id="spd">0</b><small>MPH</small></div>
           <div><span class="lbl">ODO</span><b id="odo">148,213</b></div>
         </div>
-      </div>
-
-      <div class="grid">
-        <div class="tile g hero" data-k="trans"></div>
-        <div class="tile g" data-k="cool"></div>
-        <div class="tile g" data-k="oil"></div>
-        <div class="tile g" data-k="oilp"></div>
-        <div class="tile g" data-k="volts"></div>
-        <div class="tile g" data-k="fuel"></div>
       </div>
 
       <div class="alert" id="alert" hidden role="alertdialog" aria-live="assertive">
@@ -94,7 +101,7 @@
         <div class="sys-card"><div class="lbl">DATA SOURCE</div><div class="seg-btns" id="srcBtns"><button data-src="demo">DEMO DRIVE</button><button data-src="live" class="link">OBDLINK CX</button><button id="srcDisc">DISCONNECT</button></div>
           <p class="hint" id="srcNote">Tap OBDLINK CX to connect. The tablet remembers the adapter and reconnects on its own while the app stays open.</p>
           <div class="seg-btns"><button id="srcOther">PAIR A DIFFERENT ADAPTER</button></div></div>
-        <div class="sys-card"><div class="lbl">BUILD</div><p class="hint mono">dash v1.1.1 &middot; theme tokens in theme.css</p><p class="hint mono" id="buildScreen"></p></div>
+        <div class="sys-card"><div class="lbl">BUILD</div><p class="hint mono">dash v1.2 &middot; theme tokens in theme.css</p><p class="hint mono" id="buildScreen"></p></div>
         <div class="sys-card rv"><div class="lbl">RAVEN LINK &middot; REAL-TIME ADVISORY VEHICLE ENGINE NETWORK</div>
           <label class="fl">WORKER URL<input id="rvUrl" inputmode="url" autocomplete="off" placeholder="https://raven.<you>.workers.dev"></label>
           <label class="fl">DEVICE TOKEN<input id="rvToken" type="password" autocomplete="off" placeholder="paste device token"></label>

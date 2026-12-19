@@ -33,14 +33,15 @@ const STAGE_W = 1280, STAGE_MIN_H = 720, STAGE_MAX_H = 820;
 // Skip refits while typing: the on-screen keyboard shrinks the window and would shrink the whole dash.
 function fit() { if (/INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) return; const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight;
   const h = Math.round(Math.max(STAGE_MIN_H, Math.min(STAGE_MAX_H, STAGE_W * vh / vw)));
-  stage.style.height = h + "px";
+  stage.style.height = h + "px"; stage.classList.toggle("short", h < 770);
   const s = Math.min(vw / STAGE_W, vh / h); stage.style.transform = `translate(-50%,-50%) scale(${s})`;
   const bi = $("#buildScreen"); if (bi) bi.textContent = `screen ${vw}\u00d7${vh} css px \u00b7 ${(devicePixelRatio || 1).toFixed(2)}x \u00b7 stage ${STAGE_W}\u00d7${h} at ${(s * 100).toFixed(0)}%`; }
 addEventListener("resize", fit); addEventListener("focusout", () => setTimeout(fit, 300)); addEventListener("orientationchange", () => setTimeout(fit, 250));
 addEventListener("load", fit); document.fonts?.ready.then(fit); fit();
 
-/* ---------------- 7-segment speed ---------------- */
-const SEG = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abcdfg" };
+/* ---------------- 7-segment gear ---------------- */
+const SEG = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abcdfg",
+  P: "abefg", R: "eg", N: "ceg", D: "bcdeg", L: "def", M: "aceg", "-": "g" }; // R/N/D drawn as r/n/d, M (manual) as a short m
 const W = 98, H = 196, T = 16;
 const POLY = {
   a: [[T, 0], [W - T, 0], [W - 2 * T, T], [2 * T, T]],
@@ -52,7 +53,7 @@ const POLY = {
   c: [[W, H / 2 + T / 2], [W, H - T], [W - T, H - 2 * T], [W - T, H / 2 + T]],
 };
 const segEl = $("#seg");
-const digits = [0, 1, 2].map(() => {
+const digits = [0].map(() => {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `-2 -2 ${W + 4} ${H + 4}`);
@@ -60,16 +61,29 @@ const digits = [0, 1, 2].map(() => {
   for (const k in POLY) { const p = document.createElementNS(ns, "polygon"); p.setAttribute("points", POLY[k].map(q => q.join(",")).join(" ")); p.setAttribute("class", "off"); svg.appendChild(p); parts[k] = p; }
   segEl.appendChild(svg); return parts;
 });
-function setSpeed(mph) {
-  const s = String(Math.max(0, Math.min(199, Math.round(mph)))).padStart(3, " ");
-  [...s].forEach((ch, i) => { const lit = ch === " " ? "" : SEG[ch]; for (const k in digits[i]) digits[i][k].setAttribute("class", lit.includes(k) ? "on" : "off"); });
+function setGearSeg(ch) { const lit = SEG[ch] ?? SEG["-"]; for (const k in digits[0]) digits[0][k].setAttribute("class", lit.includes(k) ? "on" : "off"); }
+
+// Gear from rpm / mph when the truck doesn't report it (live): 8HP70 ratios, 3.21 axle, 37s (~35.5 in loaded).
+// mph x 30.4 x ratio = engine rpm with the converter locked. Nearest ratio within ~14%, else "-".
+const RATIOS = [4.71, 3.14, 2.10, 1.67, 1.29, 1.00, 0.84, 0.67], RPM_PER_MPH = 30.4;
+function calcGear(mph, rpm) {
+  if (mph == null || rpm == null || mph < 4 || rpm < 500) return "-";
+  const r = rpm / (mph * RPM_PER_MPH); let best = -1, err = 1;
+  RATIOS.forEach((q, i) => { const e = Math.abs(Math.log(r / q)); if (e < err) { err = e; best = i; } });
+  return err < 0.13 ? String(best + 1) : "-";
+}
+function setGear(s) {
+  const reported = s.gear && s.gear !== "--";
+  const g = reported ? String(s.gear).toUpperCase() : calcGear(s.spd, s.rpm);
+  setGearSeg(g); const el = $("#gearSrc"); el.textContent = reported ? (src === "live" ? "TCM" : "DEMO") : "CALC"; el.classList.toggle("calc", !reported);
 }
 
 /* ---------------- RPM ladder ---------------- */
 const rpmEl = $("#rpm"); const BARS = 30;
 for (let i = 0; i < BARS; i++) { const b = document.createElement("i"); b.style.height = (28 + (i / (BARS - 1)) * 72) + "%"; if (i >= 22) b.classList.add("hi"); if (i >= 27) b.classList.add("red"); rpmEl.appendChild(b); }
 const rpmBars = [...rpmEl.children];
-function setRpm(r) { const n = Math.round((r / 6000) * BARS); rpmBars.forEach((b, i) => b.classList.toggle("on", i < n)); $("#rpmVal").textContent = Math.round(r / 10) * 10; }
+function setRpm(r) { const n = Math.round((r / 6000) * BARS); rpmBars.forEach((b, i) => b.classList.toggle("on", i < n)); $("#rpmVal").textContent = Math.round(r / 10) * 10;
+  $("#rpmState").textContent = r >= 5400 ? "REDLINE" : r >= 4400 ? "HIGH" : ""; }
 
 /* ---------------- gauge tiles ---------------- */
 const GAUGES = {
@@ -430,10 +444,11 @@ function frame(now) {
   const s = src === "live" && link ? liveSample() : sim.step(dt); lastSample = s; diagAcc += dt;
   if (diagAcc >= .5) { diagAcc = 0; diag.update(!$(".view.diag").hidden); pretrip.update(!$(".view.pretrip").hidden); tripLog.update(!$(".view.log").hidden); }
   tripMi += (s.spd || 0) * (dt * (src === "live" ? 1 : sim.x)) / 3600; if (s.trans > tripPeak) tripPeak = s.trans;
-  setSpeed(s.spd || 0); setRpm(s.rpm || 0);
+  setRpm(s.rpm || 0);
   if (acc >= .25) { // tiles at 4 Hz
     acc = 0;
-    $("#gear").textContent = s.gear; $("#load").textContent = s.load == null ? "--" : Math.round(s.load);
+    setGear(s); $("#spd").textContent = s.spd == null ? "--" : Math.round(s.spd);
+    $("#load").textContent = s.load == null ? "--" : Math.round(s.load); $("#loadBar").style.width = Math.max(0, Math.min(100, s.load || 0)) + "%";
     $("#odo").textContent = Math.floor(maint.getOdo() + tripMi).toLocaleString("en-US");
     $("#stTrip").textContent = `TRIP ${tripMi.toFixed(1)} MI`;
     $("#demoPhase").textContent = s.phase;

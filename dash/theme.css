@@ -20,7 +20,7 @@
   --rl-font-ui:"Chakra Petch", "Rajdhani", system-ui, sans-serif;
   --rl-font-data:"Share Tech Mono", ui-monospace, "Roboto Mono", monospace;
   --rl-seg-skew:-6deg;
-  --rl-seg-ghost: .5;       /* unlit 7-seg segments: lower = more contrast */
+  --rl-seg-ghost: .35;      /* unlit 7-seg segments: lower = more contrast */
 
   /* effects */
   --rl-glow:0 0 10px color-mix(in srgb, var(--rl-primary) 55%, transparent);
@@ -32,7 +32,10 @@
   /* layout */
   --rl-gap:8px;
   --rl-touch:56px;
-  --rl-rail:92px;
+  --rl-rail:116px;
+  --rl-pri-size:104px;     /* RPM + LOAD numerals */
+  --rl-hero-size:150px;    /* TRANS TEMP numeral */
+  --rl-med-h:122px;        /* priority-2 strip height */
   --rl-status:34px;
   --rl-footer:64px;
   color-scheme:dark;

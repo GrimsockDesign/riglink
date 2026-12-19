@@ -6,10 +6,10 @@
 const PHASES = [
   { id: "warmup",  name: "WARM-UP",   dur: 60,  spd: 0,  rpm: 680,  load: 18, trans: 110, cool: 160, gear: "P" },
   { id: "town",    name: "TOWN",      dur: 120, spd: 28, rpm: 1500, load: 32, trans: 150, cool: 200, gear: "4", wobble: 14 },
-  { id: "highway", name: "HIGHWAY",   dur: 120, spd: 64, rpm: 1750, load: 38, trans: 172, cool: 206, gear: "8" },
-  { id: "climb",   name: "LONG CLIMB",dur: 210, spd: 44, rpm: 3100, load: 82, trans: 262, cool: 222, gear: "4", wobble: 4 },
+  { id: "highway", name: "HIGHWAY",   dur: 120, spd: 64, rpm: 1750, load: 38, trans: 172, cool: 206, gear: "7" },
+  { id: "climb",   name: "LONG CLIMB",dur: 210, spd: 44, rpm: 3100, load: 82, trans: 262, cool: 222, gear: "3", wobble: 4 },
   { id: "cool",    name: "COOL-DOWN", dur: 120, spd: 0,  rpm: 900,  load: 14, trans: 190, cool: 200, gear: "N" },
-  { id: "cruise",  name: "CRUISE",    dur: 150, spd: 55, rpm: 1650, load: 30, trans: 175, cool: 204, gear: "7" },
+  { id: "cruise",  name: "CRUISE",    dur: 150, spd: 55, rpm: 1650, load: 30, trans: 175, cool: 204, gear: "6" },
 ];
 const TOTAL = PHASES.reduce((a, p) => a + p.dur, 0);
 
