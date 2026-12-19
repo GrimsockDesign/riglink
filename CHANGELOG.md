@@ -2,6 +2,15 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v1.2: DASH laid out by priority, bolder tabs (Dec 19)
+- Top row is what you glance at: RPM (big number plus the bar ladder), GEAR (one big segment digit), engine LOAD (big number plus a bar) and TRANS TEMP (largest number on the screen, with its trend line).
+- Oil pressure, oil temp, coolant, battery and fuel sit in a quieter strip along the bottom: smaller numbers, no glow, no trend line. They still turn orange or red and RAVEN still speaks up when one goes out of range.
+- Speed and odometer are small in the bottom-right corner (the analog cluster has them).
+- Gear in live mode is worked out from rpm and speed (8HP70 ratios, 3.21 axle, 37s), marked CALC. It shows "-" when stopped, below 4 mph, or while the converter is slipping too much to tell.
+- Left tabs are bigger and heavier (19 px bold instead of 12 px thin), brighter when not selected, and the selected tab is a solid block. The rail is a little wider and the buttons fill its height.
+- Big numbers use the bold Chakra Petch face for sunlight and sunglasses.
+- On 16:9 screens SYS drops its heading so it still fits without scrolling.
+
 ## dash v1.1.1: updates load cleanly (Dec 19)
 - The offline cache now skips the browser cache when it fetches app files. GitHub Pages lets a browser keep files for 10 minutes, so right after an update the tablet could get the new page with old scripts (or the reverse) and fail to start.
 
