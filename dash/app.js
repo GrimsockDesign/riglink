@@ -5,7 +5,8 @@ import { initMaint } from "./maint.js";
 import { initPretrip } from "./pretrip.js";
 import { initLog } from "./log.js";
 import { initRaven } from "./raven.js";
-import { initVoice } from "./voice.js";
+import { initVoice, FILLER } from "./voice.js";
+import { TRUCK_NOTES } from "./truck.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -142,31 +143,18 @@ function updateGauge(k, v, simT, running = true) {
   if (lv === 0 && v < 190) g.preWarned = false;
 }
 
-/* ---------------- tires ---------------- */
-const TIRE_BASE = 40; let tireLevel = 0;
-const TIRE_NAMES = ["LEFT-FRONT", "RIGHT-FRONT", "LEFT-REAR", "RIGHT-REAR"];
-// What RAVEN says for an alert: full (with the reading) and clip (no number, saved for offline).
-const SPOKEN = { trans: "Transmission temperature", cool: "Coolant temperature", volts: "Battery voltage", fuel: "Fuel", oilp: "Oil pressure", oil: "Oil temperature", tires: "Tire pressure" };
-const LOWISH = { volts: 1, fuel: 1, tires: 1, oilp: 1 };
-function alertSpeech(k, lv, v, extra) {
+/* ---------------- spoken alerts ---------------- */
+// TPMS isn't on the OBD port (it lives on the interior CAN bus), so there is no tire tile or tire alert.
+const SPOKEN = { trans: "Transmission temperature", cool: "Coolant temperature", volts: "Battery voltage", fuel: "Fuel", oilp: "Oil pressure", oil: "Oil temperature" };
+const LOWISH = { volts: 1, fuel: 1, oilp: 1 };
+function alertSpeech(k, lv, v) {
   const g = GAUGES[k]; const head = lv === 2 ? "Danger." : "Warning.";
   const state = LOWISH[k] ? (lv === 2 ? "critically low" : "low") : (lv === 2 ? "critical" : "high");
   const act = ACTIONS[k][lv - 1][0];
-  const what = k === "tires" ? `${(extra || "").toLowerCase().replace("-", " ")} tire` : SPOKEN[k];
-  const val = g ? `${v.toFixed(g.dec || 0)}${g.unit}` : `${Math.round(v)} PSI`;
-  return { full: `${head} ${what} ${val}. ${act}`, clip: `${head} ${SPOKEN[k]} ${state}. ${act}` };
+  const val = `${v.toFixed(g.dec || 0)}${g.unit}`;
+  return { full: `${head} ${SPOKEN[k]} ${val}. ${act}`, clip: `${head} ${SPOKEN[k]} ${state}. ${act}` };
 }
-const ALERT_CLIPS = () => Object.keys(ACTIONS).flatMap(k => [1, 2].map(lv => alertSpeech(k, lv, 0, "").clip));
-function updateTires(t) {
-  if (!t) { $$(".tp").forEach(el => { el.textContent = "--"; el.classList.remove("low"); }); $("#tpms").classList.remove("warn", "danger"); $("#tpNote").textContent = "NO TPMS ON THE OBD PORT"; tireLevel = 0; return; }
-  let worst = -1, worstV = 99;
-  $$(".tp").forEach((el, i) => { el.textContent = Math.round(t[i]); const low = t[i] < TIRE_BASE * 0.9; el.classList.toggle("low", low); if (low && t[i] < worstV) { worst = i; worstV = t[i]; } });
-  const lv = worst < 0 ? 0 : (worstV < TIRE_BASE * 0.8 ? 2 : 1);
-  const el = $("#tpms"); el.classList.toggle("warn", lv === 1); el.classList.toggle("danger", lv === 2);
-  $("#tpNote").textContent = lv ? `${TIRE_NAMES[worst]} ${Math.round(TIRE_BASE - worstV)} PSI LOW` : `37" · BASE ${TIRE_BASE} · DEMO DATA`;
-  if (lv > tireLevel) raise("tires", lv, worstV, TIRE_NAMES[worst]);
-  tireLevel = lv;
-}
+const ALERT_CLIPS = () => Object.keys(ACTIONS).flatMap(k => [1, 2].map(lv => alertSpeech(k, lv, 0).clip)).concat(FILLER);
 
 /* ---------------- alerts ---------------- */
 const ACTIONS = {
@@ -182,15 +170,13 @@ const ACTIONS = {
   oil: [["Oil is running hot. Lower gear, less load."], ["Pull over and let the engine idle down."]],
   oilp: [["Oil pressure is low. Ease off and keep an eye on it.", "Check the oil level at the next stop."],
          ["Shut the engine off as soon as it's safe.", "Check the oil level before restarting. Low pressure can ruin the engine in minutes."]],
-  tires: [["Check for a puncture or a damaged bead at the next stop.", "Air up before more trail miles."],
-          ["Stop soon. Running this low can break the bead on a 37.", "Air up or swap to the spare."]],
 };
 const snoozed = {};
 let current = null;
-function raise(k, lv, v, extra) {
+function raise(k, lv, v) {
   if (snoozed[k] && snoozed[k] > Date.now() && lv < 2) return;
-  const g = GAUGES[k]; const label = g ? g.label : "TIRE PRESSURE";
-  const valTxt = g ? `${v.toFixed(g.dec || 0)}${g.unit}` : `${extra} · ${Math.round(v)} PSI`;
+  const g = GAUGES[k]; const label = g.label;
+  const valTxt = `${v.toFixed(g.dec || 0)}${g.unit}`;
   current = { k, lv }; tripAlerts++;
   const a = $("#alert"); a.hidden = false; a.classList.toggle("danger", lv === 2);
   $("#aTitle").textContent = (lv === 2 ? "⚠ DANGER · " : "⚠ WARNING · ") + label;
@@ -198,12 +184,12 @@ function raise(k, lv, v, extra) {
   $("#aSteps").innerHTML = ""; for (const s of ACTIONS[k][lv - 1]) { const li = document.createElement("li"); li.textContent = s; $("#aSteps").appendChild(li); }
   chime(lv === 2 ? "danger" : "warn");
   say(`${label} ${lv === 2 ? "DANGER" : "warning"}: ${valTxt}. ${ACTIONS[k][lv - 1][0]}`, lv === 2 ? "danger" : "warn", true);
-  const sp = alertSpeech(k, lv, v, extra); setTimeout(() => voice.alert(sp.full, sp.clip), lv === 2 ? 900 : 600);
+  const sp = alertSpeech(k, lv, v); setTimeout(() => voice.alert(sp.full, sp.clip), lv === 2 ? 900 : 600);
 }
 $("#aAck").onclick = () => { $("#alert").hidden = true; current = null; };
 $("#aSnooze").onclick = () => { if (current) snoozed[current.k] = Date.now() + 10 * 60 * 1000; $("#alert").hidden = true; say("Snoozed for 10 minutes. Danger still breaks through."); };
 $("#aAsk").onclick = () => {
-  const q = current ? `What should I do about ${GAUGES[current.k]?.label || "tire pressure"}?` : "";
+  const q = current ? `What should I do about ${GAUGES[current.k].label}?` : "";
   $("#drawer").hidden = false; raven.ask(q);
 };
 
@@ -338,7 +324,7 @@ $("#srcOther").onclick = () => goLive({ showAll: true });
   goLive({ device: d });
 })();
 const EMPTY = { spd: null, rpm: null, load: null, trans: null, cool: null, volts: null, fuel: null, iat: null, oil: null, oilP: null };
-function liveSample() { return { ...EMPTY, ...link.sample(), tires: null, gear: "--", phase: "LIVE", simT: performance.now() / 1000 }; }
+function liveSample() { return { ...EMPTY, ...link.sample(), gear: "--", phase: "LIVE", simT: performance.now() / 1000 }; }
 $("#brand").onclick = () => { $("#demoCtl").hidden = !$("#demoCtl").hidden; };
 function markSpeed() { $$("#speedBtns button").forEach(b => b.classList.toggle("on", +b.dataset.x === sim.x)); }
 $$("#speedBtns button").forEach(b => b.onclick = () => { sim.x = +b.dataset.x; markSpeed(); });
@@ -357,30 +343,45 @@ function ravenContext() {
   const s = lastSample || {}; const c = diag.getCodes(); const m = maint.getStatus(); const r = n => (n == null ? "?" : Math.round(n));
   const due = m.items.filter(i => i.st !== "ok").map(i => `${i.name}: ${i.st}${i.left != null ? ` (${Math.round(i.left)} mi)` : ""}`);
   return [
+    "LIVE READINGS:",
     `DATA SOURCE: ${$("#stObd span").textContent.includes("DEMO") ? "DEMO (simulated drive, not the real truck)" : "LIVE OBD"}`,
     `Time: ${new Date().toLocaleString()}`,
     `Speed ${r(s.spd)} mph, RPM ${r(s.rpm)}, gear ${s.gear ?? "?"}, load ${r(s.load)}%`,
     `Trans ${r(s.trans)}°F (warn 220, danger 240), coolant ${r(s.cool)}°F, oil ${r(s.oil)}°F, intake ${r(s.iat)}°F`,
-    `Oil pressure ${r(s.oilP)} psi. Battery ${s.volts?.toFixed ? s.volts.toFixed(1) : "?"} V, fuel ${r(s.fuel)}%, tires ${s.tires ? s.tires.map(r).join("/") + " psi (LF/RF/LR/RR)" : "not available (no TPMS on the OBD port)"}`,
-    src === "live" ? `OBD link: ${link?.state}. "?" means no reading right now.` : "",
+    `Oil pressure ${r(s.oilP)} psi. Battery ${s.volts?.toFixed ? s.volts.toFixed(1) : "?"} V, fuel ${r(s.fuel)}%. Tire pressures: not available (no TPMS on the OBD port).`,
+    src === "live" ? `OBD link: ${link?.state}. "?" means no reading right now.` : null,
     `Trip: ${tripMi.toFixed(1)} mi, peak trans ${r(tripPeak)}°F, ${tripAlerts} alerts. Odometer ~${Math.round(maint.getOdo() + tripMi)}`,
     `Codes: stored ${c.stored.join(", ") || "none"}; pending ${c.pending.join(", ") || "none"}; MIL ${c.mil ? "on" : "off"}`,
     `Maintenance${m.sample ? " (SAMPLE data, baseline not imported)" : ""}: ${due.join("; ") || "nothing due"}`,
     `Open issues: ${(m.issues || []).map(i => i.item || i).join("; ") || "none"}`,
-  ].filter(Boolean).join("\n");
+    "",
+    "THIS TRUCK (from the baseline imported on the tablet, plus logged service):",
+    maint.getProfile(),
+    "",
+    TRUCK_NOTES,
+  ].filter(x => x != null).join("\n");
 }
 const raven = initRaven({ say, chime, online, getContext: ravenContext, onQueue: n => { ravenQ = n; updateNet(); },
-  onAnswer: a => voice.speak(a),
+  // After she finishes speaking, keep the mic open a few seconds so Commander can reply without TALK.
+  onAnswer: async a => { const spoke = await voice.speak(a); if (spoke && prefs.follow !== "0") setTimeout(() => voice.listen({ followUp: true, ms: 7000 }), 250); },
   // Server-side maintenance switch: hide RAVEN's talk button; local alerts carry on.
   onMaint: on => document.body.classList.toggle("raven-maint", on),
-  onThinking: on => { $("#ai").classList.toggle("thinking", on); if (on) { clearInterval(typing); const m = $("#aiMsg"); m.className = "msg analyzing"; m.textContent = "ANALYZING TRUCK DATA"; } } });
+  // "Analyzing truck's data now." covers the wait while she thinks.
+  onThinking: on => { $("#ai").classList.toggle("thinking", on); clearTimeout(fillerT);
+    if (on) { clearInterval(typing); const m = $("#aiMsg"); m.className = "msg analyzing"; m.textContent = "ANALYZING TRUCK DATA";
+      fillerT = setTimeout(() => { if ($("#ai").classList.contains("thinking")) voice.filler(); }, 500); } } });
+let fillerT = null;
 const voice = initVoice({ raven, prefs, savePrefs, say, chime,
-  onListen: on => { $("#ai").classList.toggle("listening", on); if (on) { clearInterval(typing); const m = $("#aiMsg"); m.className = "msg analyzing"; m.textContent = "LISTENING…"; } },
+  onListen: (on, follow) => { $("#ai").classList.toggle("listening", on); if (on) { clearInterval(typing); const m = $("#aiMsg"); m.className = "msg analyzing"; m.textContent = follow ? "LISTENING… GO AHEAD, COMMANDER" : "LISTENING…"; }
+    else { const m = $("#aiMsg"); if (/^LISTENING/.test(m.textContent) && history.length) { const h = history[history.length - 1]; m.className = "msg " + h.cls; m.textContent = h.text; } } },
   onHeard: (t, final) => { const m = $("#aiMsg"); m.className = "msg heard"; m.textContent = (final ? "› " : "") + t; } });
 $("#aiMic").onclick = e => { e.stopPropagation(); armAudio(); voice.listen(); };
 function voiceBtns() { $$("#voiceBtns button").forEach(b => b.classList.toggle("on", b.dataset.voice === (prefs.voice || "tablet"))); }
 $$("#voiceBtns button").forEach(b => b.onclick = () => { prefs.voice = b.dataset.voice; savePrefs(); voiceBtns(); if (prefs.voice !== "off") voice.speak(prefs.voice === "raven" ? "RAVEN voice online." : "Tablet voice online."); if (prefs.voice === "raven") setTimeout(() => voice.warmClips(ALERT_CLIPS()), 3000); });
 voiceBtns();
+function followBtns() { $$("#followBtns button").forEach(b => b.classList.toggle("on", b.dataset.follow === (prefs.follow === "0" ? "0" : "1"))); }
+$$("#followBtns button").forEach(b => b.onclick = () => { prefs.follow = b.dataset.follow; savePrefs(); followBtns(); });
+followBtns();
 setTimeout(() => voice.warmClips(ALERT_CLIPS()), 8000);
 /* ---------------- start-up greeting ----------------
    Browsers only allow sound after the first tap, so RAVEN greets on the first touch.
@@ -394,7 +395,6 @@ async function greet() {
   const KEY = { oilp: "oilP" };
   for (const [k, g] of alerting) { const v = lastSample?.[KEY[k] || k]; issues.push(`${SPOKEN[k]} ${g.level === 2 ? "danger" : "warning"}, ${v != null ? v.toFixed(g.dec || 0) : "?"}${g.unit}.`); }
   if (src === "live" && !["live", "noengine"].includes(link?.state)) issues.push("No OBD link yet. Tap OBDLINK CX in SYS to connect.");
-  if (tireLevel) issues.push(`Tire pressure ${tireLevel === 2 ? "danger" : "warning"}.`);
   if (!online()) issues.push("No signal. I'm running offline; local alerts are active.");
   else if (!raven.ready()) issues.push("My link isn't set up. Add it in SYS.");
   else { const hz = await raven.health(); if (!hz) issues.push("I can't reach my server. Local alerts are active."); else if (hz.maintenance) issues.push("My server is in maintenance mode. Local alerts are active."); else if ((prefs.voice || "tablet") === "raven" && !hz.voice) issues.push("My voice isn't set up on the server, so I'm using the tablet voice."); }
@@ -439,7 +439,6 @@ function frame(now) {
     $("#demoPhase").textContent = s.phase;
     updateGauge("trans", s.trans, s.simT); updateGauge("cool", s.cool, s.simT); updateGauge("volts", s.volts, s.simT);
     updateGauge("fuel", s.fuel, s.simT); updateGauge("oilp", s.oilP, s.simT, s.rpm > 400); updateGauge("oil", s.oil, s.simT);
-    updateTires(s.tires);
     for (const k in GAUGES) drawSpark(GAUGES[k]);
   }
   requestAnimationFrame(frame);

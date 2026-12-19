@@ -183,6 +183,22 @@ export function initMaint({ root, say, chime }) {
   return {
     getOdo: () => d.odo,
     addMiles(mi) { d.odo = Math.round((d.odo + mi) * 10) / 10; persist(); },
+    // THIS truck, from the imported baseline (kept on this tablet only), as plain text for RAVEN.
+    getProfile() {
+      const v = d.vehicle || {}, L = [];
+      if (d.sample) L.push("(No baseline imported yet: build, mods and history below are SAMPLE data, not this truck.)");
+      L.push(`Vehicle: ${[v.year, v.make, v.model, v.drive, v.engine, v.transmission].filter(Boolean).join(", ")}${v.axle_ratio ? `, ${v.axle_ratio} gears` : ""}${v.pcm ? `. PCM: ${v.pcm}` : ""}. Odometer about ${fmt(d.odo)} mi.`);
+      const mods = Object.entries(d.mods || {}).filter(([k]) => !k.startsWith("aux_"));
+      if (mods.length) L.push("Mods: " + mods.map(([g, list]) => `${g.replace(/_/g, " ")}: ${list.join(", ")}`).join("; ") + ".");
+      if (d.mods?.aux_circuits_on_auxbeam) L.push("On the AUXbeam switch panel: " + d.mods.aux_circuits_on_auxbeam.join(", ") + ".");
+      if (d.deletes?.length) L.push("Deletes: " + d.deletes.map(x => x.item + (x.note ? ` (${x.note})` : "")).join("; "));
+      const h = [...d.history].sort((a, b) => (b.mi ?? -1) - (a.mi ?? -1));
+      if (h.length) L.push("Service history (newest first): " + h.map(x => `${x.mi == null ? "?" : (x.approx ? "~" : "") + fmt(x.mi)} mi${x.date ? " " + x.date : ""}: ${x.item}${x.note ? ` (${x.note})` : ""}`).join("; "));
+      if (d.issues?.length) L.push("Open issues: " + d.issues.map(x => x.item + (x.due ? `, due ${x.due}` : "") + (x.note ? ` (${x.note})` : "")).join("; "));
+      if (d.planned?.length) L.push("Planned: " + d.planned.map(x => x.item + (x.when ? `, ${x.when}` : "") + (x.app_impact ? ` (${x.app_impact})` : "")).join("; "));
+      if (d.electrical) L.push("Electrical: " + Object.entries(d.electrical).map(([k, x]) => `${k.replace(/_/g, " ")}: ${x}`).join(" "));
+      return L.join("\n");
+    },
     getStatus: () => ({ items: items().map(i => ({ id: i.s.id, name: i.s.name, st: i.st, left: i.left, next: i.next })), issues: d.issues, sample: d.sample }),
     logInspection(id, note) {
       const s = SCHEDULE.find(x => x.id === id); if (!s) return;

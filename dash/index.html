@@ -60,18 +60,10 @@
       <div class="grid">
         <div class="tile g hero" data-k="trans"></div>
         <div class="tile g" data-k="cool"></div>
+        <div class="tile g" data-k="oil"></div>
+        <div class="tile g" data-k="oilp"></div>
         <div class="tile g" data-k="volts"></div>
         <div class="tile g" data-k="fuel"></div>
-        <div class="tile g tpms" id="tpms">
-          <div class="lbl">TIRES &middot; PSI</div>
-          <div class="tp-body">
-            <span class="tp" data-i="0">--</span><span class="truck" aria-hidden="true"><i></i><i></i></span><span class="tp" data-i="1">--</span>
-            <span class="tp" data-i="2">--</span><span class="tp" data-i="3">--</span>
-          </div>
-          <div class="note" id="tpNote">37&quot; &middot; BASE 40</div>
-        </div>
-        <div class="tile g" data-k="oilp"></div>
-        <div class="tile g" data-k="oil"></div>
       </div>
 
       <div class="alert" id="alert" hidden role="alertdialog" aria-live="assertive">
@@ -102,14 +94,15 @@
         <div class="sys-card"><div class="lbl">DATA SOURCE</div><div class="seg-btns" id="srcBtns"><button data-src="demo">DEMO DRIVE</button><button data-src="live" class="link">OBDLINK CX</button><button id="srcDisc">DISCONNECT</button></div>
           <p class="hint" id="srcNote">Tap OBDLINK CX to connect. The tablet remembers the adapter and reconnects on its own while the app stays open.</p>
           <div class="seg-btns"><button id="srcOther">PAIR A DIFFERENT ADAPTER</button></div></div>
-        <div class="sys-card"><div class="lbl">BUILD</div><p class="hint mono">dash v1.0.1 &middot; theme tokens in theme.css</p><p class="hint mono" id="buildScreen"></p></div>
+        <div class="sys-card"><div class="lbl">BUILD</div><p class="hint mono">dash v1.1 &middot; theme tokens in theme.css</p><p class="hint mono" id="buildScreen"></p></div>
         <div class="sys-card rv"><div class="lbl">RAVEN LINK &middot; REAL-TIME ADVISORY VEHICLE ENGINE NETWORK</div>
           <label class="fl">WORKER URL<input id="rvUrl" inputmode="url" autocomplete="off" placeholder="https://raven.<you>.workers.dev"></label>
           <label class="fl">DEVICE TOKEN<input id="rvToken" type="password" autocomplete="off" placeholder="paste device token"></label>
           <div class="seg-btns"><button id="rvSave" class="link">SAVE + TEST</button><button id="rvForget">NEW CONVERSATION</button></div>
           <p class="hint" id="rvStatus">The Anthropic key lives only in your Cloudflare Worker. This tablet stores the Worker URL and device token.</p></div>
         <div class="sys-card"><div class="lbl">RAVEN VOICE</div><div class="seg-btns" id="voiceBtns"><button data-voice="off">OFF</button><button data-voice="tablet">TABLET</button><button data-voice="raven" class="link">RAVEN</button></div>
-          <p class="hint" id="voiceNote">TABLET uses the built-in voice. RAVEN uses your ElevenLabs voice through the Worker and falls back to the tablet voice offline.</p></div>
+          <div class="seg-btns" id="followBtns"><span class="sb-lbl">FOLLOW-UP</span><button data-follow="0">OFF</button><button data-follow="1">LISTEN 7 S</button></div>
+          <p class="hint" id="voiceNote">RAVEN falls back to the tablet voice offline. FOLLOW-UP keeps the mic open after she answers, so you can reply without TALK.</p></div>
       </div>
     </section>
 
@@ -117,7 +110,7 @@
     <div class="demo-ctl" id="demoCtl" hidden>
       <div class="lbl">DEMO DRIVE</div>
       <div class="seg-btns" id="speedBtns"><button data-x="1">1&times;</button><button data-x="4">4&times;</button><button data-x="12">12&times;</button></div>
-      <div class="seg-btns" id="jumpBtns"><button data-jump="0">START</button><button data-jump="climb">CLIMB</button><button data-jump="hot">HOT</button><button data-jump="lowtire">LOW TIRE</button></div>
+      <div class="seg-btns" id="jumpBtns"><button data-jump="0">START</button><button data-jump="climb">CLIMB</button><button data-jump="hot">HOT</button></div>
       <div class="seg-btns"><button id="netToggle">TOGGLE NET</button></div>
     </div>
   </main>

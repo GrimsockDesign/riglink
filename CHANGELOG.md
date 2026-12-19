@@ -2,6 +2,15 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v1.1: RAVEN knows this truck, Commander, follow-up listening (Dec 19)
+- RAVEN calls you Commander, never by name.
+- Temperatures are just "degrees": she writes 182° and says "182 degrees". Fahrenheit is assumed, so she never says it. Alerts and the tablet voice follow the same rule.
+- "Analyzing truck's data now." plays while she works on a question, so the wait isn't silent. In RAVEN's voice it plays from a saved clip (made once, alongside the alert clips), so it starts at once.
+- Follow-up listening: after she finishes speaking an answer, the mic stays open for 7 seconds so you can reply without TALK. If you say nothing, it closes quietly. SYS > RAVEN VOICE > FOLLOW-UP turns it off.
+- Every question now carries THIS truck: the baseline imported in MAINT (build, mods, deletes, service history, open issues, plans, electrical) plus how the dash reads it (which CAN messages give trans temp, oil temp, oil pressure, what can't be read). The baseline still lives only on the tablet.
+- TPMS tile removed (TPMS isn't on the OBD port). TRANS TEMP now fills the freed space at double height; coolant and oil temp sit beside it, oil pressure, battery and fuel below. No tire alert, no LOW TIRE demo button; PRE-TRIP has "Tire pressures checked by hand" instead.
+- Worker: new system prompt (Commander, degrees, use this truck's baseline) and the snapshot cap went from 12,000 to 16,000 characters. Needs a redeploy (see worker/README.md).
+
 ## dash v1.0.1: fit the Galaxy Tab Active3 (Dec 19)
 - The dash now fills 16:10 screens edge to edge. The Tab Active3 is 1920×1200, which Chrome shows as about 1280×800, and the old 1280×720 layout left black bars above and below. The layout stays 1280 wide and grows from 720 up to 820 tall to match the screen, then scales to fit, so the page itself never scrolls either way.
 - SYS no longer runs under the RAVEN bar (the Worker URL and token now sit side by side).

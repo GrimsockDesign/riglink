@@ -19,16 +19,13 @@ const RATE = { spd: 0.35, rpm: 0.9, load: 0.8, trans: 0.012, cool: 0.03 };
 export class DemoDrive {
   constructor() {
     this.t = 0; this.x = 1;
-    this.s = { spd: 0, rpm: 700, load: 18, trans: 78, cool: 92, volts: 14.1, fuel: 61, iat: 64, oil: 120,
-               tires: [40, 40, 41, 40], gear: "P" };
-    this.tireLeak = 0;
+    this.s = { spd: 0, rpm: 700, load: 18, trans: 78, cool: 92, volts: 14.1, fuel: 61, iat: 64, oil: 120, gear: "P" };
   }
   phaseAt(t) { let a = 0; for (const p of PHASES) { if (t < a + p.dur) return { p, into: t - a }; a += p.dur; } return { p: PHASES[0], into: 0 }; }
   jump(where) {
-    if (where === "0" || where === 0) { this.t = 0; Object.assign(this.s, { spd: 0, rpm: 700, trans: 78, cool: 92, tires: [40, 40, 41, 40] }); this.tireLeak = 0; return; }
+    if (where === "0" || where === 0) { this.t = 0; Object.assign(this.s, { spd: 0, rpm: 700, trans: 78, cool: 92 }); return; }
     if (where === "climb") { this.t = PHASES.slice(0, 3).reduce((a, p) => a + p.dur, 0); Object.assign(this.s, { trans: 176, cool: 206, spd: 60 }); }
     if (where === "hot") { this.t = PHASES.slice(0, 3).reduce((a, p) => a + p.dur, 0) + 150; Object.assign(this.s, { trans: 233, cool: 219, spd: 44, rpm: 3000 }); }
-    if (where === "lowtire") { this.tireLeak = 1; }
   }
   step(dtReal) {
     const dt = dtReal * this.x;
@@ -50,9 +47,7 @@ export class DemoDrive {
     s.iat = 64 + (s.spd < 5 ? 24 : 6) + Math.sin(this.t / 30) * 3;
     s.volts = 14.15 + Math.sin(this.t / 11) * 0.06;
     s.fuel = Math.max(4, s.fuel - s.spd * dt * 0.00009);
-    if (this.tireLeak) { s.tires[3] = Math.max(31, s.tires[3] - 0.05 * dt); }
-    s.tires = s.tires.map((v, i) => i === 3 && this.tireLeak ? v : v + (s.spd > 20 ? 0.0004 * dt : 0));
     s.gear = s.spd < 1 ? p.gear : p.gear;
-    return { ...s, tires: [...s.tires], phase: p.name, simT: this.t };
+    return { ...s, phase: p.name, simT: this.t };
   }
 }
