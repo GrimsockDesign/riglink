@@ -27,7 +27,6 @@ function build(trip, ctx, done = {}) {
   add("AUTO · TRUCK COMPUTER", "a_cool", "Coolant warms up normally", { auto: "cool" });
   add("AUTO · TRUCK COMPUTER", "a_trans", "Trans temp normal at warm-up", { auto: "trans" });
   add("AUTO · TRUCK COMPUTER", "a_fuel", `Fuel range covers ${trip.miles} mi (${mpg} mpg loaded)`, { auto: "fuel", mpg });
-  add("AUTO · TRUCK COMPUTER", "a_tires", "Tire pressures within 10% of base", { auto: "tires" });
   add("AUTO · TRUCK COMPUTER", "a_maint", `No maintenance comes due in the next ${trip.miles} mi`, { auto: "maint" });
 
   // From MAINT + DIAG
@@ -41,6 +40,7 @@ function build(trip, ctx, done = {}) {
   }
 
   // Base walk-around
+  add("TIRES + WHEELS", "t_press", "Tire pressures checked by hand (base 40 psi)");
   add("TIRES + WHEELS", "t_lugs", "Lug nuts torqued");
   add("TIRES + WHEELS", "t_side", "Sidewalls and tread: cuts, chunks, plugs");
   add("TIRES + WHEELS", "t_spare", "Spare aired up and mount secure");
@@ -90,8 +90,6 @@ function evalAuto(item, s, ctx, trip) {
     case "trans": return s.trans < 120 ? { st: "wait", msg: `WARMING · ${Math.round(s.trans)}°F` } : (s.trans < 210 ? { st: "pass", msg: Math.round(s.trans) + "°F" } : { st: "fail", msg: Math.round(s.trans) + "°F · HOT" });
     case "fuel": { const range = s.fuel / 100 * TANK_GAL * item.mpg; const need = trip.miles * 1.2;
       return range >= need ? { st: "pass", msg: `≈${Math.round(range)} MI RANGE` } : { st: "fail", msg: `≈${Math.round(range)} MI · PLAN A FUEL STOP` }; }
-    case "tires": { if (!s.tires) return { st: "wait", msg: "CHECK BY HAND · NO TPMS ON THE OBD PORT" }; const low = s.tires.map((v, i) => [v, i]).filter(([v]) => v < 40 * 0.9);
-      return low.length ? { st: "fail", msg: low.map(([v, i]) => ["LF", "RF", "LR", "RR"][i] + " " + Math.round(v)).join(" · ") + " PSI" } : { st: "pass", msg: s.tires.map(v => Math.round(v)).join(" / ") + " PSI" }; }
     case "maint": { const due = ctx.maint.items.filter(i => i.st === "overdue" || (i.left != null && i.left < trip.miles));
       return due.length ? { st: "fail", msg: due.map(i => i.name.split(/[ ,+(]/)[0].toUpperCase()).join(", ") } : { st: "pass", msg: "NOTHING DUE" }; }
   }
