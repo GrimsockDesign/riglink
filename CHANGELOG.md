@@ -2,6 +2,9 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v1.1.1: updates load cleanly (Dec 19)
+- The offline cache now skips the browser cache when it fetches app files. GitHub Pages lets a browser keep files for 10 minutes, so right after an update the tablet could get the new page with old scripts (or the reverse) and fail to start.
+
 ## dash v1.1: RAVEN knows this truck, Commander, follow-up listening (Dec 19)
 - RAVEN calls you Commander, never by name.
 - Temperatures are just "degrees": she writes 182° and says "182 degrees". Fahrenheit is assumed, so she never says it. Alerts and the tablet voice follow the same rule.
