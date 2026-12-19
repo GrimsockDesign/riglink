@@ -2,6 +2,13 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v1.0.1: fit the Galaxy Tab Active3 (Dec 19)
+- The dash now fills 16:10 screens edge to edge. The Tab Active3 is 1920×1200, which Chrome shows as about 1280×800, and the old 1280×720 layout left black bars above and below. The layout stays 1280 wide and grows from 720 up to 820 tall to match the screen, then scales to fit, so the page itself never scrolls either way.
+- SYS no longer runs under the RAVEN bar (the Worker URL and token now sit side by side).
+- MAINT schedule rows are a little tighter so the whole list fits at 16:10 without scrolling.
+- SYS > BUILD shows the screen size, pixel ratio and layout size the tablet reports.
+- PRE-TRIP's checklist (35 items) still scrolls inside its own panel on purpose.
+
 ## dash v1.0: Phase 1, live OBDLink CX (Dec 12)
 - The dash reads the truck through the CX: speed, rpm, load, coolant, battery, fuel and intake air from standard PIDs, plus trans temp, oil temp and oil pressure from the truck's own CAN messages (310 byte 6, 2A0 bytes 3 and 2). Read-only.
 - Boot screen: TAP TO CONNECT links the CX and wakes RAVEN in one tap. The Bluetooth picker shows only OBDLink adapters (SYS has PAIR A DIFFERENT ADAPTER). If Chrome remembers the CX, it links up on launch and the tap only wakes RAVEN's voice.
