@@ -87,7 +87,7 @@ API keys (Anthropic, ElevenLabs, Resend) never go in this repo or the page. They
 Reported from the truck on Dec 29. Causes not confirmed yet.
 
 1. **RAVEN acts as if she's on demo data and offline.** On load she says she can't reach her server, then reads out the demo readings, even with the tablet online. Questions are only queued, not answered.
-2. **The CX link drops after about 5–7 minutes**, also with nobody talking to RAVEN. The gauges go blank and RAVEN gives no alert. SYS > BUILD > LINK LOG records each drop it detects.
+2. **The CX link drops after about 5–7 minutes**, also with nobody talking to RAVEN. The gauges go blank and RAVEN gives no alert. SYS > BUILD > LINK LOG records each drop it detects. *v1.3.1 adds the fixes below (see CHANGELOG). Waiting for a drive to confirm.* The dash now resets the CX when a settings switch-back is lost or the truck stops answering, reconnects Bluetooth if the engine is running but no data comes, and RAVEN says out loud when the link is down for more than 6 s.
 
 ## Rolling back
 
