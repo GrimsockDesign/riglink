@@ -2,6 +2,16 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v1.3: real trans temp, real gear, real odometer (Dec 29)
+From the Dec 28 OBDb probe drive (5 cluster marks, cold to warm):
+- TRANS TEMP now comes from the transmission module itself (TCM Mode 22 04FE, °C = byte − 40). Against the cluster: 42/42, 136/134, 163/163, 180/179 °F. The "estimate" flag is gone.
+- The old trans number (CAN 310 byte 6) was never a temperature: it is the low byte of the odometer, which is why it read 205 against the cluster's 102 and drifted. It is no longer used for trans.
+- GEAR comes from the TCM (Mode 22 5503): P, R, N, 1–8, marked TCM instead of CALC. It followed every shift on the drive. The rpm/speed calculation stays as a fallback.
+- ODO is read from the truck: CAN 310 bytes 4–6, 0.1 km steps. Against the cluster: 113,893.6 vs 113,893.7 and 113,903.6 vs 113,903. MAINT's odometer follows it, and a finished trip no longer adds its miles on top.
+- RAVEN's truck notes and DIAG's live data list say where each reading comes from.
+- Phase 0 page: the CAN 310 tile now shows the odometer.
+- Also confirmed on the drive but not switched (CAN already matches): oil pressure PCM 22 022A (psi = byte × 0.58) and oil temp PCM 21 2D. Not available on this truck: total engine run time (PID 7F), PID A6 odometer, PCM gear and trans IDs (A0xx, B0xx), TPMS (742).
+
 ## dash v1.2.2: link drops, ODO, trans temp note (Dec 19)
 - OBD link no longer gets stuck. Every Bluetooth step now has a time limit (connect 12 s, adapter start-up 20 s, each write 2.5 s), so a hung step can't freeze the gauges or the reconnect loop.
 - New watchdog: if the CX stops answering for 10 s without Bluetooth reporting a drop, the dash drops the link itself and reconnects (it used to sit there with "--" forever).

@@ -55,13 +55,14 @@ const PIDS = [
   ["01 0C", "ENGINE RPM", s => Math.round(s.rpm), "rpm"],
   ["01 04", "ENGINE LOAD", s => s.load.toFixed(0), "%"],
   ["01 05", "COOLANT TEMP", s => s.cool.toFixed(0), "°F"],
-  ["CAN 310", "TRANS TEMP", s => s.trans.toFixed(0), "°F", "BROADCAST CAN · BYTE 6"],
+  ["TCM 22 04FE", "TRANS TEMP", s => s.trans.toFixed(0), "°F", "TRANSMISSION MODULE · OBDb"],
+  ["TCM 22 5503", "GEAR", s => s.gear, "", "TRANSMISSION MODULE · OBDb"],
   ["CAN 2A0", "OIL PRESSURE", s => s.oilP.toFixed(0), "psi", "BROADCAST CAN · BYTE 2"],
   ["01 0F", "INTAKE AIR TEMP", s => s.iat.toFixed(0), "°F"],
   ["01 42", "MODULE VOLTAGE", s => s.volts.toFixed(2), "V"],
   ["01 2F", "FUEL LEVEL", s => s.fuel.toFixed(0), "%"],
     ["CAN 2A0", "OIL TEMP", s => s.oil.toFixed(0), "°F", "BROADCAST CAN · BYTE 3"],
-  ["01 A6", "ODOMETER", () => "--", "mi", "NOT SUPPORTED · SEEDED BY HAND"],
+  ["CAN 310", "ODOMETER", s => s.odo.toFixed(1), "mi", "BROADCAST CAN · BYTES 4-6"],
 ];
 
 // Live scan result -> the shape the screen uses. Misfire counters (Mode 06) aren't read yet.

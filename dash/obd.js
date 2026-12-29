@@ -1,8 +1,10 @@
 // Live OBDLink CX link for the dash (Phase 1).
 // Web Bluetooth -> STN2310 (ELM327 commands) -> 2016 Ram CAN 11/500.
 // Standard PIDs for speed, rpm, load, coolant, volts, fuel, intake air.
-// Trans temp, oil temp and oil pressure come from the truck's own broadcast CAN
-// (decoded in Phase 0, Dec 6 + Dec 12 drives), read with a short passive listen.
+// Oil temp, oil pressure and the odometer come from the truck's own broadcast CAN
+// (decoded in Phase 0), read with a short passive listen.
+// Trans temp and gear are asked of the transmission module (TCM, 7E1) with Mode 22 reads from the
+// OBDb Ram-1500 dataset (github.com/OBDb/Ram-1500, CC BY-SA 4.0); both matched the cluster on the Dec 28 drive.
 // Read-only: nothing here writes to a module or clears codes.
 
 const SERVICES = [0xfff0, 0xffe0, 0x18f0, "e7810a71-73ae-499d-8c15-faa9aef0c3f2"];
@@ -23,9 +25,18 @@ const PIDS = {
 };
 const FAST = ["0D", "0C", "04"], SLOW = ["05", "42", "2F", "0F"];
 
+// TCM Mode 22 reads (request 7E1). [DID, decode(bytes) -> values, slow?]
+const GEARS = { 0x0: "N", 0xB: "R", 0xD: "P" };
+const TCM = [
+  ["5503", b => ({ gear: GEARS[b[0] & 15] ?? ((b[0] & 15) >= 1 && (b[0] & 15) <= 8 ? String(b[0] & 15) : undefined) }), false], // current gear
+  ["04FE", b => ({ trans: c2f(b[0] - 40) }), true],   // ATF temp, °C = byte - 40 (matched the cluster within 2° on Dec 28)
+];
+
 // Broadcast CAN decodes (bytes 0-indexed in the data field).
 const CAN = {
-  "310": d => ({ trans: c2f(d[6] * 0.458 - 13.6) }),            // trans temp, confirmed Dec 12
+  // Odometer in 0.1 km, bytes 4-6 (matched the cluster to the mile on Dec 28). Byte 6 is its low byte: the old
+  // "trans temp" decode read this counter, which is why it wandered.
+  "310": d => ({ odo: ((d[4] << 16) | (d[5] << 8) | d[6]) / 10 * 0.621371 }),
   "2A0": d => ({ oil: c2f(d[3] - 40), oilP: d[2] * 4 * 0.145038 }), // oil temp, oil pressure (kPa -> psi)
   "180": d => ({ canCool: c2f(d[1] - 40) }),                    // coolant (cross-check for PID 05)
 };
@@ -151,6 +162,8 @@ export class ObdLink {
       try {
         await this.op(() => this.readPids(n % 4 === 1 ? FAST.concat(SLOW) : FAST, gen));
         if (gen !== this.gen) return;
+        if (this.state === "live") await this.op(() => this.readTcm(n % 4 === 1, gen));
+        if (gen !== this.gen) return;
         if (this.state === "live" && Date.now() - lastCan > 2500) { lastCan = Date.now(); await this.op(() => this.listenCan(gen)); }
       } catch (e) { this.log("Link error: " + e.message); if (gen === this.gen) await sleep(1000); }
       await sleep(this.state === "noengine" ? 3000 : 40);
@@ -167,6 +180,17 @@ export class ObdLink {
     if (got) { this.misses = 0; if (this.state === "noengine") this.set("live"); }
     else if (++this.misses >= 3 && this.state === "live") this.set("noengine");
   }
+  async readTcm(slowToo, gen) {
+    await this.q("ATSH7E1");
+    try {
+      for (const [did, f, slow] of TCM) {
+        if (gen !== this.gen) return;
+        if (slow && !slowToo) continue;
+        const b = bytesAfter(await this.q("22" + did, 1000), "62" + did);
+        if (b) for (const [k, val] of Object.entries(f(b))) if (val != null && val === val) { this.v[k] = val; this.at[k] = Date.now(); }
+      }
+    } finally { await this.q("ATSH7DF"); }
+  }
   async listenCan(gen) {
     await this.q("ATH1"); await this.q("ATCAF0"); await this.q("STFCP");
     for (const id of Object.keys(CAN)) await this.q(`STFAP ${id},7FF`);
@@ -179,6 +203,7 @@ export class ObdLink {
       const dec = CAN[l.slice(0, 3)]; if (!dec) continue;
       const h = l.slice(3), d = []; for (let k = 0; k + 1 < h.length; k += 2) d.push(parseInt(h.substr(k, 2), 16));
       if (d.length < 7 && l.startsWith("310")) continue;
+      if (l.startsWith("310") && !((d[4] << 16) | (d[5] << 8) | d[6])) continue;
       for (const [k, val] of Object.entries(dec(d))) { if (Number.isFinite(val)) { this.v[k] = val; this.at[k] = Date.now(); } }
     }
   }
