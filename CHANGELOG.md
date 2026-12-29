@@ -2,6 +2,16 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v1.3.1: CX link drops (Dec 29)
+Fix for "the CX link drops after about 5–7 minutes, gauges go blank, no RAVEN alert". The exact trigger isn't confirmed yet (the LINK LOG will show it); these changes cover the ways the link could go blank and stay blank.
+- **Adapter settings that didn't switch back.** Every CAN listen (every 2.5 s) and TCM read switches the CX's settings and switches them back. If one switch-back reply was lost, every later request failed while the link looked fine, and nothing reset it. Switch-backs now have to answer OK. If one doesn't, the dash resets the adapter (ATZ and its settings) before the next request.
+- **Replies out of step.** After a command timed out, its late reply could be taken as the answer to the next command. The dash now waits for stragglers after a timeout.
+- **A bare return no longer repeats a command.** After a CAN listen, the stop key is sent only if the listen is still running.
+- **Truck stops answering with the link up.** The dash resets the adapter once. If there's still nothing, it reads battery voltage from the CX: charging voltage (13.2 V or more) means the engine is running, so it reconnects Bluetooth from scratch, up to 3 times in 3 minutes. A low voltage means the engine is off, as before.
+- **Failed reconnect tries are closed** before the next one, so a stuck try can't overlap it.
+- **RAVEN speaks up.** If the link isn't back within 6 s, she chimes and says "Commander, I've lost the truck link. Gauges are blank. Reconnecting now." "Link restored" is spoken only after that.
+- **LINK LOG** also records adapter resets, "no data" (engine off?) with the battery voltage, the engine coming back, and the last adapter message before each drop or reset.
+
 ## Rollback point: v1.3 (Dec 29)
 - Commit [`f9945db`](https://github.com/GrimsockDesign/riglink/tree/f9945dbdd31589bd798780498d128eb2a2623325) (PR #8) is the first build where Kris confirmed on the truck that all the parameter readings work. Steps to go back to it are in the README under "Rolling back".
 - Known issues in v1.3, reported from the same drive. Causes not confirmed yet:

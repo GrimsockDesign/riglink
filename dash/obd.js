@@ -111,8 +111,9 @@ export class BleTransport {
 /* ---------- the link ---------- */
 // states: off · connecting · live · noengine (adapter up, truck not answering) · reconnecting
 export class ObdLink {
-  constructor({ transport, onState = () => {}, log = () => {} }) {
-    this.t = transport; this.onState = onState; this.log = log;
+  constructor({ transport, onState = () => {}, onEvent = () => {}, log = () => {} }) {
+    this.t = transport; this.onState = onState; this.onEvent = onEvent; this.log = log;
+    this.desync = false; this.dirty = false; this.resets = 0;
     this.v = {}; this.at = {}; this.state = "off"; this.gen = 0; this.ops = Promise.resolve(); this.userClosed = false; this.misses = 0;
     this.t.onLost = () => this.lost("Bluetooth dropped");
     this.lastReply = 0;
@@ -124,7 +125,27 @@ export class ObdLink {
     }, 2000);
   }
   set(state, extra = {}) { const prev = this.state; this.state = state; this.onState(state, { name: this.t.name, prev, ...extra }); }
-  async q(cmd, timeout) { const r = await this.t.send(cmd, timeout); if (!r.startsWith("TIMEOUT:")) this.lastReply = Date.now(); return r; }
+  // One command, one reply. If a command timed out, its reply can still turn up late and be taken as the answer
+  // to the next command, shifting every reply by one. So after a timeout, wait for stragglers before the next send.
+  async q(cmd, timeout) {
+    if (this.desync && cmd !== "") { this.desync = false; await sleep(400); }
+    const r = await this.t.send(cmd, timeout);
+    if (!r.startsWith("TIMEOUT:")) this.lastReply = Date.now(); else if (cmd !== "STM") this.desync = true;
+    return r;
+  }
+  // Put the adapter back to the dash's settings. A CAN listen or TCM read switches settings (headers on, CAN
+  // formatting off, TCM address) and switches them back; if a switch-back is lost, every later request fails
+  // and the gauges blank while the link looks fine. Reset fixes that whatever state the adapter is in.
+  async reset(why) {
+    this.resets++; this.dirty = false; this.log("Adapter reset: " + why); this.onEvent("RESET", why);
+    await this.q("ATI", 1000);   // stops a CAN listen if one is still running (any key does), otherwise harmless
+    await sleep(600);              // let any late reply land and be dropped before ATZ
+    await within(this.init(), 15000, "Adapter reset"); this.desync = false;
+  }
+  // Restore commands must answer OK; if not, reset before the next request.
+  async must(cmd) { const r = await this.q(cmd); if (!/OK/.test(r)) { this.dirty = true; this.log(`${cmd} answered "${r.trim().slice(0, 30)}"`); } }
+  // Battery voltage read by the adapter itself (works with the engine off). Charging voltage means the engine runs.
+  async adapterVolts() { const m = (await this.q("ATRV", 1500)).match(/(\d+(\.\d+)?)\s*V/i); return m ? +m[1] : null; }
   // run one adapter conversation at a time (poll step, CAN listen, code read)
   op(fn) { const p = this.ops.then(fn); this.ops = p.catch(() => {}); return p; }
 
@@ -150,8 +171,9 @@ export class ObdLink {
       n++; if (n > 1) this.set("reconnecting", { n, since: t0, cause });
       await sleep(Date.now() - t0 < 60000 ? 3000 : 10000);   // quick tries for a minute, then every 10 s while the app stays open
       if (this.userClosed) return;
-      try { await this.t.open(this.t.device); await within(this.init(), 20000, "Adapter start-up"); this.lastReply = Date.now(); this.set("live", { reconnected: true, after: Date.now() - t0 }); this.run(); return; }
-      catch (e) { this.log("Reconnect try " + n + ": " + e.message); }
+      try { await this.t.open(this.t.device); await within(this.init(), 20000, "Adapter start-up"); this.lastReply = Date.now(); this.misses = 0; this.dirty = false; this.desync = false;
+        this.set("live", { reconnected: true, after: Date.now() - t0 }); this.run(); return; }
+      catch (e) { this.log("Reconnect try " + n + ": " + e.message); this.t.close(); }   // drop the half-open link so a stuck try can't overlap the next
     }
   }
 
@@ -160,6 +182,8 @@ export class ObdLink {
     while (gen === this.gen) {
       n++;
       try {
+        if (this.dirty) await this.op(() => this.reset("a settings switch-back was lost"));
+        if (gen !== this.gen) return;
         await this.op(() => this.readPids(n % 4 === 1 ? FAST.concat(SLOW) : FAST, gen));
         if (gen !== this.gen) return;
         if (this.state === "live") await this.op(() => this.readTcm(n % 4 === 1, gen));
@@ -176,9 +200,20 @@ export class ObdLink {
       const b = bytesAfter(await this.q("01" + p, 1500), "41" + p);
       if (b) { const [k, f] = PIDS[p]; this.v[k] = f(b); this.at[k] = Date.now(); got++; }
     }
-    // three passes with no answers = ignition off (adapter still powered); check again every few seconds
-    if (got) { this.misses = 0; if (this.state === "noengine") this.set("live"); }
-    else if (++this.misses >= 3 && this.state === "live") this.set("noengine");
+    if (got) { this.misses = 0; if (this.state === "noengine") this.set("live"); return; }
+    if (gen !== this.gen) return;
+    this.misses++;
+    // Live, then suddenly no answers: first assume the adapter got into a bad state and reset it.
+    if (this.state === "live" && this.misses === 1) { await this.reset("truck stopped answering"); return; }
+    // Still nothing: engine off, or a link fault? The adapter reads battery voltage on its own; charging voltage
+    // means the engine is running, so the truck should be answering: reconnect Bluetooth from scratch.
+    if (this.misses >= 3 && (this.state === "live" || this.misses % 10 === 0)) {
+      const v = await this.adapterVolts();
+      // (At most 3 of these in 3 minutes, so a truck that really stays silent doesn't loop reconnects forever.)
+      this.hardTries = (this.hardTries || []).filter(t => Date.now() - t < 180000);
+      if (v != null && v >= 13.2 && this.hardTries.length < 3) { this.hardTries.push(Date.now()); this.lost(`no truck data with the engine running (${v.toFixed(1)} V)`, true); return; }
+      if (this.state === "live") this.set("noengine", { volts: v });
+    }
   }
   async readTcm(slowToo, gen) {
     await this.q("ATSH7E1");
@@ -189,14 +224,14 @@ export class ObdLink {
         const b = bytesAfter(await this.q("22" + did, 1000), "62" + did);
         if (b) for (const [k, val] of Object.entries(f(b))) if (val != null && val === val) { this.v[k] = val; this.at[k] = Date.now(); }
       }
-    } finally { await this.q("ATSH7DF"); }
+    } finally { await this.must("ATSH7DF"); }
   }
   async listenCan(gen) {
     await this.q("ATH1"); await this.q("ATCAF0"); await this.q("STFCP");
     for (const id of Object.keys(CAN)) await this.q(`STFAP ${id},7FF`);
     const r = await this.q("STM", 700);   // listens until the timeout, then a bare return stops the monitor
-    await this.q("", 1500);
-    await this.q("STFCP"); await this.q("ATCAF1"); await this.q("ATH0");
+    if (r.startsWith("TIMEOUT:")) await this.q("", 1500);   // only if still listening: a bare return otherwise repeats the last command
+    await this.q("STFCP"); await this.must("ATCAF1"); await this.must("ATH0");
     if (gen !== this.gen) return;
     for (const line of r.replace(/^TIMEOUT:/, "").toUpperCase().split(/[\r\n]+/)) {
       const l = line.replace(/\s/g, ""); if (!/^[0-9A-F]{5,19}$/.test(l)) continue;

@@ -286,16 +286,25 @@ let src = "demo", link = null, linkWait = null, hadLive = false;
 const bootSt = (t, er) => { const e = $("#bootSt"); e.textContent = t; e.classList.toggle("er", !!er); };
 function makeLink() {
   if (link) return link;
-  link = new ObdLink({ transport: new BleTransport(), log: m => console.log("[obd]", m),
+  link = new ObdLink({ transport: new BleTransport(), log: m => { console.log("[obd]", m); linkDebug(m); },
+    // An adapter reset (link up, but the truck stopped answering) is logged; it fixes itself in a second or two.
+    onEvent: (kind, why) => linkEvent(kind, why),
     onState: (st, i) => {
       setStatus();
-      if (st === "live" && i.reconnected) { say("Welcome back, Commander. Link restored.", "boot", true); if (greeted) voice.speak("Welcome back, Commander. Link restored."); }
+      if (st === "live" && i.reconnected) {
+        linkEvent("BACK", `after ${Math.round(i.after / 1000)} s`); clearTimeout(dropT);
+        say("Welcome back, Commander. Link restored.", "boot", !dropSpoken); if (dropSpoken && greeted) voice.speak("Welcome back, Commander. Link restored."); dropSpoken = false;
+      }
       if (st === "live" && !hadLive) { hadLive = true; setTimeout(() => diag.scanLive(true), 4000); }
-      if (st === "reconnecting" && i.n === 1) { say("Lost the OBD link. Reconnecting on my own; gauges show -- until it's back.", "warn", true); linkEvent("LOST", i.cause); }
-      if (st === "live" && i.reconnected) linkEvent("BACK", `after ${Math.round(i.after / 1000)} s`);
-      if (st === "live" && i.prev === "noengine") say("Engine's running. Gauges are live.", "", true);
-      if (st === "noengine") say("Adapter is up, but the truck isn't answering. Engine off? I'll pick it up when it starts.", "", true);
-      $("#srcNote").textContent = st === "live" ? `Live from ${i.name}. Trans, oil temp and oil pressure come from the truck's own CAN messages.` : $("#srcNote").textContent;
+      if (st === "reconnecting" && i.n === 1) {
+        say("Lost the OBD link. Reconnecting on my own; gauges show -- until it's back.", "warn", true); linkEvent("LOST", i.cause);
+        // Blank gauges while driving is a safety issue: if it isn't back in 6 s, say so out loud.
+        clearTimeout(dropT); dropT = setTimeout(() => { if (link.state !== "reconnecting") return; dropSpoken = true; chime("warn");
+          if (greeted) voice.speak("Commander, I've lost the truck link. Gauges are blank. Reconnecting now."); }, 6000);
+      }
+      if (st === "live" && i.prev === "noengine") { say("Engine's running. Gauges are live.", "", true); linkEvent("ENGINE", "truck answering again"); }
+      if (st === "noengine") { say("Adapter is up, but the truck isn't answering. Engine off? I'll pick it up when it starts.", "", true); linkEvent("NO DATA", `engine off? battery ${i.volts != null ? i.volts.toFixed(1) + " V" : "?"}`); }
+      $("#srcNote").textContent = st === "live" ? `Live from ${i.name}. Trans temp and gear come from the TCM; oil temp, oil pressure and the odometer from the truck's own CAN messages.` : $("#srcNote").textContent;
     } });
   return link;
 }
@@ -312,6 +321,7 @@ function linkEvent(kind, cause) {
     if (document.visibilityState !== "visible") busy.push("app in background");
     if (!busy.length) busy.push("RAVEN idle");
   }
+  if (kind === "LOST" || kind === "RESET") { const last = linkDbg.filter(m => !/^\S+ Adapter reset/.test(m)).slice(-1)[0]; if (last) busy.push("last: " + last.slice(9, 70)); }
   linkLog.push({ t: Date.now(), kind, cause: cause || "", ctx: busy.join(", ") });
   linkLog = linkLog.slice(-40);
   try { localStorage.setItem(LINKLOG, JSON.stringify(linkLog)); } catch {}
@@ -319,11 +329,14 @@ function linkEvent(kind, cause) {
 }
 function renderLinkLog() {
   const el = $("#linkLog"); if (!el) return;
-  const drops = linkLog.filter(e => e.kind === "LOST");
+  const drops = linkLog.filter(e => e.kind === "LOST"), resets = linkLog.filter(e => e.kind === "RESET" && e.t > Date.now() - 86400000).length;
   const since = Date.now() - 86400000, today = drops.filter(e => e.t > since).length;
-  $("#linkLogSum").textContent = drops.length ? `${today} drop${today === 1 ? "" : "s"} in the last 24 h · ${drops.length} logged` : "No drops logged.";
+  $("#linkLogSum").textContent = drops.length ? `${today} drop${today === 1 ? "" : "s"}, ${resets} adapter reset${resets === 1 ? "" : "s"} in the last 24 h · ${drops.length} drops logged` : resets ? `No drops. ${resets} adapter reset${resets === 1 ? "" : "s"} in the last 24 h.` : "No drops logged.";
   el.textContent = linkLog.slice(-8).reverse().map(e => `${new Date(e.t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}  ${e.kind}  ${e.cause}${e.ctx ? " · " + e.ctx : ""}`).join("\n");
 }
+let dropT = null, dropSpoken = false;
+// Last adapter messages, kept with the link log so a drop can be traced after the drive.
+const linkDbg = []; function linkDebug(m) { linkDbg.push(new Date().toTimeString().slice(0, 8) + " " + m); if (linkDbg.length > 20) linkDbg.shift(); }
 async function pickOrRemembered(showAll) {
   if (!showAll) { const devs = await BleTransport.remembered(); const d = devs.find(x => /obd/i.test(x.name || "")) || devs[0]; if (d) return d; }
   return BleTransport.pick(showAll);
