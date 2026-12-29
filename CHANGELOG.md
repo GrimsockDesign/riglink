@@ -2,6 +2,15 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## dash v1.3.1: RAVEN says why she's cut off, no demo data in live mode (Dec 29)
+- RAVEN can tell "the tablet is on a network" from "the internet works" from "my server answers". When a call fails she works out which one is broken and says it: no internet, nothing at the Worker address, the Worker failing, too slow, or a rejected device token. SAVE + TEST in SYS gives the same reason, and the footer badge reads NO INTERNET or NO SERVER instead of ONLINE.
+- She retries on her own while cut off (10 s, 20 s, 40 s, then every minute) and answers waiting questions when she's back. v1.3 only retried when Android reported the network returning, so a queued question could sit forever.
+- A failed question is answered out loud with the reason. Queued questions older than 15 minutes are dropped, including any left over from earlier builds.
+- The start-up check allows 8 s instead of 3, so a slow first call isn't reported as "can't reach my server".
+- Demo data stays out of live mode: the greeting no longer reads the two demo trouble codes as the truck's, RAVEN is told codes are "not read yet" until they are, the demo drive no longer runs (and sounds demo alerts) behind the boot screen, a stray tap there no longer triggers the "Demo data active" greeting, and demo miles no longer carry into the real trip.
+- MAINT no longer saves and redraws 60 times a second when the odometer reads between x.95 and the next mile.
+- What cut RAVEN off on the truck on Dec 29 is still not known. This build names it.
+
 ## Rollback point: v1.3 (Dec 29)
 - Commit [`f9945db`](https://github.com/GrimsockDesign/riglink/tree/f9945dbdd31589bd798780498d128eb2a2623325) (PR #8) is the first build where Kris confirmed on the truck that all the parameter readings work. Steps to go back to it are in the README under "Rolling back".
 - Known issues in v1.3, reported from the same drive. Causes not confirmed yet:

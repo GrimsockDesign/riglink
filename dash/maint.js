@@ -191,7 +191,7 @@ export function initMaint({ root, say, chime }) {
     // A finished trip adds its miles, unless the truck has been reporting its own odometer (then that is already exact).
     addMiles(mi) { if (Date.now() - syncedAt < 600000) return; d.odo = Math.round((d.odo + mi) * 10) / 10; persist(); },
     // Odometer read from the truck (CAN 310). Saved when it moves a whole mile, so MAINT due-miles stay right.
-    syncOdo(mi) { syncedAt = Date.now(); if (mi > 0 && Math.floor(mi) !== Math.floor(d.odo)) { d.odo = Math.round(mi * 10) / 10; persist(); } },
+    syncOdo(mi) { syncedAt = Date.now(); if (mi > 0 && Math.floor(mi) !== Math.floor(d.odo)) { d.odo = Math.floor(mi * 10) / 10; persist(); } }, // floor: rounding 97.97 up to 98.0 saved and redrew MAINT 60 times a second
     // THIS truck, from the imported baseline (kept on this tablet only), as plain text for RAVEN.
     getProfile() {
       const v = d.vehicle || {}, L = [];

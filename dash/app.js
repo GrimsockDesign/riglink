@@ -239,13 +239,14 @@ $("#ai").onclick = () => { $("#drawer").hidden = !$("#drawer").hidden; };
 $("#drawerClose").onclick = () => { $("#drawer").hidden = true; };
 
 /* ---------------- net / status ---------------- */
-let netSim = true, ravenQ = 0;
+let netSim = true, ravenQ = 0, ravenLink = { ok: null };
 const online = () => navigator.onLine && netSim;
 function updateNet() {
   const on = online();
-  $("#stNet .dot").className = "dot " + (on ? "on" : "off");
-  $("#stNet span").textContent = on ? "NET ONLINE" : `NET OFFLINE${ravenQ ? " · " + ravenQ + " QUEUED" : ""}`;
-  const b = $("#aiNet"); b.textContent = on ? (ravenQ ? `ONLINE · ${ravenQ}` : "ONLINE") : "OFFLINE" + (ravenQ ? ` · ${ravenQ}` : ""); b.classList.toggle("off", !on);
+  const cut = on && ravenLink.ok === false; // on a network, but RAVEN can't reach her server
+  $("#stNet .dot").className = "dot " + (cut ? "link" : on ? "on" : "off");
+  $("#stNet span").textContent = cut ? (ravenLink.kind === "net" ? "NO INTERNET" : "RAVEN CUT OFF") : on ? "NET ONLINE" : `NET OFFLINE${ravenQ ? " · " + ravenQ + " QUEUED" : ""}`;
+  const b = $("#aiNet"); b.textContent = cut ? (ravenLink.kind === "net" ? "NO INTERNET" : "NO SERVER") + (ravenQ ? ` · ${ravenQ}` : "") : on ? (ravenQ ? `ONLINE · ${ravenQ}` : "ONLINE") : "OFFLINE" + (ravenQ ? ` · ${ravenQ}` : ""); b.classList.toggle("off", !on || cut);
 }
 addEventListener("online", updateNet); addEventListener("offline", updateNet);
 $("#netToggle").onclick = () => {
@@ -331,7 +332,7 @@ async function pickOrRemembered(showAll) {
 // Connect to the CX. Needs a tap the first time (Bluetooth picker); later the remembered adapter connects without one.
 async function goLive({ device, showAll } = {}) {
   if (!BleTransport.supported()) { bootSt("NO BLUETOOTH IN THIS BROWSER · USE CHROME ON THE TABLET", true); return false; }
-  if (src !== "live") { src = "live"; resetGauges(); } makeLink(); setStatus();
+  if (src !== "live") { src = "live"; resetGauges(); swapTrip(true); } makeLink(); setStatus();
   const run = (async () => {
     const d = device || await pickOrRemembered(showAll);
     bootSt("LINKING TO " + (d.name || "ADAPTER").toUpperCase() + "…");
@@ -344,9 +345,16 @@ async function goLive({ device, showAll } = {}) {
     if (link.state === "connecting") link.set("off"); return false;
   }
 }
-function goDemo() { if (link) link.close(); src = "demo"; resetGauges(); setStatus(); }
+function goDemo() { if (link) link.close(); if (src === "live") swapTrip(false); src = "demo"; resetGauges(); setStatus(); }
+// Demo miles, peaks and alerts never count toward a real trip: set the real one aside during a demo, and bring it back.
+let realTrip = null;
+function swapTrip(toLive) {
+  if (!toLive) realTrip = { tripMi, tripStart, tripPeak, tripAlerts };
+  const t = toLive && realTrip || { tripMi: 0, tripStart: Date.now(), tripPeak: 0, tripAlerts: 0 };
+  ({ tripMi, tripStart, tripPeak, tripAlerts } = t);
+}
 // new data source: start the sparklines, rate of rise and alert levels fresh
-function resetGauges() { for (const k in GAUGES) { const g = GAUGES[k]; g.hist = []; g.level = 0; g.preWarned = false; } tripPeak = 0; }
+function resetGauges() { for (const k in GAUGES) { const g = GAUGES[k]; g.hist = []; g.level = 0; g.preWarned = false; } $("#alert").hidden = true; current = null; }
 $("#bootGo").onclick = async () => {
   if (src === "live" && link && ["live", "noengine"].includes(link.state)) { $("#boot").hidden = true; return; }
   $("#bootGo").disabled = true; const ok = await goLive(); $("#bootGo").disabled = false;
@@ -401,9 +409,9 @@ function ravenContext(kind = "truck") {
     `Speed ${r(s.spd)} mph, RPM ${r(s.rpm)}, gear ${s.gear ?? "?"}, load ${r(s.load)}%`,
     `Trans ${r(s.trans)}°F (warn 220, danger 240), coolant ${r(s.cool)}°F, oil ${r(s.oil)}°F, intake ${r(s.iat)}°F`,
     `Oil pressure ${r(s.oilP)} psi. Battery ${s.volts?.toFixed ? s.volts.toFixed(1) : "?"} V, fuel ${r(s.fuel)}%. Tire pressures: not available (no TPMS on the OBD port).`,
-    src === "live" ? `OBD link: ${link?.state}. "?" means no reading right now.` : null,
+    src === "live" ? `OBD link: ${link?.state}. "?" means no reading right now. This is the real truck: anything earlier in the conversation about demo data is out of date.` : null,
     `Trip: ${tripMi.toFixed(1)} mi, peak trans ${r(tripPeak)}°F, ${tripAlerts} alerts. ${s.odo ? `Odometer ${Math.round(s.odo)} (read from the truck)` : `Odometer ~${Math.round(maint.getOdo() + tripMi)} (MAINT number plus miles driven)`}`,
-    `Codes: stored ${c.stored.join(", ") || "none"}; pending ${c.pending.join(", ") || "none"}; MIL ${c.mil ? "on" : "off"}`,
+    src === "live" && !c.live ? "Codes: not read from the truck yet" : `Codes: stored ${c.stored.join(", ") || "none"}; pending ${c.pending.join(", ") || "none"}; MIL ${c.mil ? "on" : "off"}`,
     `Maintenance${m.sample ? " (SAMPLE data, baseline not imported)" : ""}: ${due.join("; ") || "nothing due"}`,
     `Open issues: ${(m.issues || []).map(i => i.item || i).join("; ") || "none"}`,
     "",
@@ -418,6 +426,11 @@ const raven = initRaven({ say, chime, online, getContext: ravenContext, onQueue:
   onAnswer: async a => { const spoke = await voice.speak(a); if (spoke && prefs.follow !== "0") setTimeout(() => voice.listen({ followUp: true, ms: 7000 }), 250); },
   // Server-side maintenance switch: hide RAVEN's talk button; local alerts carry on.
   onMaint: on => document.body.classList.toggle("raven-maint", on),
+  // Her link to the server changed: show it, and say the reason in the log.
+  onLink: l => { const was = ravenLink.ok, kind = ravenLink.kind; ravenLink = { ...l }; updateNet();
+    if (l.ok && was === false) say("I'm back in touch with my server, Commander.", "boot", true);
+    if (l.ok === false && greeted && (was !== false || kind !== l.kind)) say(l.why, "warn", true); },
+  onFail: m => voice.speak(m),
   // A filler line covers the wait while she thinks, matched to what was asked (none for conversation).
   onThinking: (on, kind) => { $("#ai").classList.toggle("thinking", on); clearTimeout(fillerT);
     if (on) { clearInterval(typing); const m = $("#aiMsg"); m.className = "msg analyzing"; m.textContent = { truck: "ANALYZING TRUCK DATA", web: "LOOKING INTO IT" }[kind] || "…";
@@ -449,9 +462,9 @@ async function greet() {
   if (src === "live" && !["live", "noengine"].includes(link?.state)) issues.push("No OBD link yet. Tap OBDLINK CX in SYS to connect.");
   if (!online()) issues.push("No signal. I'm running offline; local alerts are active.");
   else if (!raven.ready()) issues.push("My link isn't set up. Add it in SYS.");
-  else { const hz = await raven.health(); if (!hz) issues.push("I can't reach my server. Local alerts are active."); else if (hz.maintenance) issues.push("My server is in maintenance mode. Local alerts are active."); else if ((prefs.voice || "tablet") === "raven" && !hz.voice) issues.push("My voice isn't set up on the server, so I'm using the tablet voice."); }
+  else { const hz = await raven.health(); if (!hz) issues.push(`I can't reach my server. ${raven.link().why} Local alerts are active.`); else if (hz.maintenance) issues.push("My server is in maintenance mode. Local alerts are active."); else if ((prefs.voice || "tablet") === "raven" && !hz.voice) issues.push("My voice isn't set up on the server, so I'm using the tablet voice."); }
   const demo = src !== "live";
-  const c = diag.getCodes(); const nCodes = demo ? 0 : c.stored.length + c.pending.length; // demo codes aren't the truck's
+  const c = diag.getCodes(); const nCodes = !c.live ? 0 : c.stored.length + c.pending.length; // demo codes aren't the truck's
   if (nCodes) issues.push(`${nCodes} trouble code${nCodes > 1 ? "s" : ""} on file.`);
   const over = maint.getStatus().items.filter(i => i.st === "overdue").length;
   if (over) issues.push(`${over} service item${over > 1 ? "s" : ""} overdue.`);
@@ -464,7 +477,8 @@ async function greet() {
 // Greet on the first full tap (click), which is what Android counts as permission to play sound;
 // a finger-down alone isn't. unlock() runs inside the tap so the spoken greeting can follow later.
 let greeted = false;
-addEventListener("click", e => { voice.unlock(); if (greeted) return; greeted = true; if (!e.target.closest?.("#aiMic")) setTimeout(greet, 150); }, true);
+// On the boot screen, wait for CONNECT or DEMO: a stray tap there used to greet with "Demo data active".
+addEventListener("click", e => { voice.unlock(); if (greeted || (src !== "live" && !$("#boot").hidden && !e.target.closest?.("#bootGo, #bootDemo"))) return; greeted = true; if (!e.target.closest?.("#aiMic")) setTimeout(greet, 150); }, true);
 addEventListener("online", () => voice.warmClips(ALERT_CLIPS()));
 $("#aiSend").onclick = () => { const i = $("#aiInput"); raven.ask(i.value); i.value = ""; };
 $("#aiInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#aiSend").click(); });
@@ -479,7 +493,7 @@ $("#rvForget").onclick = () => { raven.forget(); $("#rvStatus").textContent = "C
 const ODO0 = 148213;
 function frame(now) {
   const dt = Math.min(.25, (now - last) / 1000); last = now; acc += dt;
-  const s = src === "live" && link ? liveSample() : sim.step(dt); lastSample = s; diagAcc += dt;
+  const s = src === "live" && link ? liveSample() : sim.step($("#boot").hidden ? dt : 0); lastSample = s; diagAcc += dt;
   if (diagAcc >= .5) { diagAcc = 0; diag.update(!$(".view.diag").hidden); pretrip.update(!$(".view.pretrip").hidden); tripLog.update(!$(".view.log").hidden); }
   tripMi += (s.spd || 0) * (dt * (src === "live" ? 1 : sim.x)) / 3600; if (s.trans > tripPeak) tripPeak = s.trans;
   setRpm(s.rpm || 0);
@@ -501,7 +515,8 @@ function frame(now) {
 applyPrefs(); setStatus(); updateNet(); clock(); setInterval(clock, 5000); markSpeed();
 setStatus();
 say("R.A.V.E.N. online · Real-time Advisory Vehicle Engine Network. Standing by.", "boot", true);
-setTimeout(() => { if (history.length < 2 && src === "demo") say("Demo drive running. Tap RIG//LINK for demo controls, or tap here to talk to RAVEN.", "", true); }, 4200);
+setTimeout(() => { if (history.length < 2 && src === "demo" && $("#boot").hidden) say("Demo drive running. Tap RIG//LINK for demo controls, or tap here to talk to RAVEN.", "", true); }, 4200);
+raven.health().then(j => { if (j) raven.flush(); }); // check her server at launch, so the badge is right before the first tap
 requestAnimationFrame(frame);
 async function wake() { try { if ("wakeLock" in navigator && document.visibilityState === "visible") await navigator.wakeLock.request("screen"); } catch {} }
 wake(); document.addEventListener("visibilitychange", wake);

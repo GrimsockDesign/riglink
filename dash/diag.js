@@ -200,5 +200,5 @@ export function initDiag({ root, getSample, say, chime, liveLink = () => null })
   }
 
   sel = data.stored[0]; render();
-  return { update, scanLive, getCodes: () => ({ stored: data.stored.map(c => c.code), pending: data.pending.map(c => c.code), mil: data.mil }) };
+  return { update, scanLive, getCodes: () => ({ live: !!data.live, stored: data.stored.map(c => c.code), pending: data.pending.map(c => c.code), mil: data.mil }) };
 }

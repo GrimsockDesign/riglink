@@ -2,7 +2,7 @@
 
 Offline-first, OBD2-aware dash for a 2016 Ram 1500, running in Chrome on an Android tablet with an OBDLink CX (Bluetooth LE).
 
-**Current version: dash v1.3 (Dec 29, 2026).** It reads the truck live, and it is the saved rollback point (commit `f9945db`). See [Known issues](#known-issues-in-v13) and [Rolling back](#rolling-back).
+**Current version: dash v1.3.1 (Dec 29, 2026).** It reads the truck live. The saved rollback point is v1.3 (commit `f9945db`). See [Known issues](#known-issues-in-v13) and [Rolling back](#rolling-back).
 
 ## Phase 0: link test (`index.html`)
 
@@ -86,7 +86,7 @@ API keys (Anthropic, ElevenLabs, Resend) never go in this repo or the page. They
 
 Reported from the truck on Dec 29. Causes not confirmed yet.
 
-1. **RAVEN acts as if she's on demo data and offline.** On load she says she can't reach her server, then reads out the demo readings, even with the tablet online. Questions are only queued, not answered.
+1. **RAVEN acts as if she's on demo data and offline.** On load she says she can't reach her server, then reads out the demo readings, even with the tablet online. Questions are only queued, not answered. *v1.3.1 fixes the demo data and the stuck queue, and makes her say what is cutting her off. The cause on the tablet itself is still to be confirmed.*
 2. **The CX link drops after about 5–7 minutes**, also with nobody talking to RAVEN. The gauges go blank and RAVEN gives no alert. SYS > BUILD > LINK LOG records each drop it detects.
 
 ## Rolling back
