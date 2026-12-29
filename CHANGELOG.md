@@ -2,7 +2,7 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
-## dash v1.3.1: RAVEN says why she's cut off, no demo data in live mode (Dec 29)
+## dash v1.3.2: RAVEN says why she's cut off, no demo data in live mode (Dec 29)
 - RAVEN can tell "the tablet is on a network" from "the internet works" from "my server answers". When a call fails she works out which one is broken and says it: no internet, nothing at the Worker address, the Worker failing, too slow, or a rejected device token. SAVE + TEST in SYS gives the same reason, and the footer badge reads NO INTERNET or NO SERVER instead of ONLINE.
 - She retries on her own while cut off (10 s, 20 s, 40 s, then every minute) and answers waiting questions when she's back. v1.3 only retried when Android reported the network returning, so a queued question could sit forever.
 - A failed question is answered out loud with the reason. Queued questions older than 15 minutes are dropped, including any left over from earlier builds.
