@@ -365,7 +365,7 @@ $("#srcOther").onclick = () => goLive({ showAll: true });
   goLive({ device: d });
 })();
 const EMPTY = { spd: null, rpm: null, load: null, trans: null, cool: null, volts: null, fuel: null, iat: null, oil: null, oilP: null };
-function liveSample() { return { ...EMPTY, ...link.sample(), gear: "--", phase: "LIVE", simT: performance.now() / 1000 }; }
+function liveSample() { const s = { ...EMPTY, gear: "--", ...link.sample(), phase: "LIVE", simT: performance.now() / 1000 }; if (s.odo) maint.syncOdo(s.odo); return s; }
 $("#brand").onclick = () => { $("#demoCtl").hidden = !$("#demoCtl").hidden; };
 function markSpeed() { $$("#speedBtns button").forEach(b => b.classList.toggle("on", +b.dataset.x === sim.x)); }
 $$("#speedBtns button").forEach(b => b.onclick = () => { sim.x = +b.dataset.x; markSpeed(); });
@@ -402,7 +402,7 @@ function ravenContext(kind = "truck") {
     `Trans ${r(s.trans)}°F (warn 220, danger 240), coolant ${r(s.cool)}°F, oil ${r(s.oil)}°F, intake ${r(s.iat)}°F`,
     `Oil pressure ${r(s.oilP)} psi. Battery ${s.volts?.toFixed ? s.volts.toFixed(1) : "?"} V, fuel ${r(s.fuel)}%. Tire pressures: not available (no TPMS on the OBD port).`,
     src === "live" ? `OBD link: ${link?.state}. "?" means no reading right now.` : null,
-    `Trip: ${tripMi.toFixed(1)} mi, peak trans ${r(tripPeak)}°F, ${tripAlerts} alerts. Odometer ~${Math.round(maint.getOdo() + tripMi)}`,
+    `Trip: ${tripMi.toFixed(1)} mi, peak trans ${r(tripPeak)}°F, ${tripAlerts} alerts. ${s.odo ? `Odometer ${Math.round(s.odo)} (read from the truck)` : `Odometer ~${Math.round(maint.getOdo() + tripMi)} (MAINT number plus miles driven)`}`,
     `Codes: stored ${c.stored.join(", ") || "none"}; pending ${c.pending.join(", ") || "none"}; MIL ${c.mil ? "on" : "off"}`,
     `Maintenance${m.sample ? " (SAMPLE data, baseline not imported)" : ""}: ${due.join("; ") || "nothing due"}`,
     `Open issues: ${(m.issues || []).map(i => i.item || i).join("; ") || "none"}`,
@@ -487,7 +487,7 @@ function frame(now) {
     acc = 0;
     setGear(s); $("#spd").textContent = s.spd == null ? "--" : Math.round(s.spd);
     $("#load").textContent = s.load == null ? "--" : Math.round(s.load); $("#loadBar").style.width = Math.max(0, Math.min(100, s.load || 0)) + "%";
-    $("#odo").textContent = Math.floor(maint.getOdo() + tripMi).toLocaleString("en-US");
+    $("#odo").textContent = Math.floor(s.odo || (maint.getOdo() + tripMi)).toLocaleString("en-US");
     $("#stTrip").textContent = `TRIP ${tripMi.toFixed(1)} MI`;
     $("#demoPhase").textContent = s.phase;
     updateGauge("trans", s.trans, s.simT); updateGauge("cool", s.cool, s.simT); updateGauge("volts", s.volts, s.simT);

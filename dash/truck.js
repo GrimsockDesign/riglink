@@ -4,8 +4,9 @@
 
 export const TRUCK_NOTES = `How this dash reads the truck (OBDLink CX on the OBD port, read-only; 2016, so no security gateway):
 - Speed, rpm, load, coolant, battery, fuel and intake air come from standard OBD readings. Speed and miles are accurate: the PCM was reprogrammed for the 37" tires and OBD speed matches GPS.
-- Trans temp is an ESTIMATE from the truck's own CAN message 310 byte 6 (decoded by us). It matched the cluster within about 9 degrees on two drives, but on Dec 19 it read 205 while the cluster showed 102 after idling in the driveway, so it can read high when the trans is cool and the engine is warm. When Commander gives a cluster number, trust the cluster. A better source is being tested.
-- The odometer is NOT read from the truck: it is the number Commander set in MAINT plus the miles counted from OBD speed. Say so if asked.
+- Trans temp is read from the transmission module itself (TCM Mode 22 04FE). On the Dec 28 drive it matched the cluster within 2 degrees from cold (42) to warm (179). Older builds used a CAN guess that turned out to be part of the odometer; ignore any earlier trans readings that disagreed with the cluster.
+- Gear is read from the transmission module (TCM Mode 22 5503): P, R, N, 1-8. It matched the shifts on the Dec 28 drive.
+- The odometer is read from the truck (CAN message 310) and matched the cluster to the mile. If the truck isn't answering, the dash falls back to the MAINT number plus miles driven.
 - Oil temp is CAN 2A0 byte 3 and oil pressure is CAN 2A0 byte 2 (both matched the cluster). The cluster's oil temp reads "below 122" when cold, so a cold oil temp lower than the cluster shows is normal.
 - Coolant is CAN 180 byte 1 and OBD, and they agree.
 - No TPMS: tire pressures are on the interior CAN bus, which the OBD port can't reach. Tires get checked by hand.

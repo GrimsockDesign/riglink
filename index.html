@@ -97,7 +97,7 @@ table.obdb tr.none td{opacity:.4}
     <div class="tile"><span class="l">COOLANT · CAN 180</span><span class="v" id="dCool">--</span><span class="u">°F · confirmed</span></div>
     <div class="tile"><span class="l">OIL TEMP? · CAN 2A0</span><span class="v" id="dOilT">--</span><span class="u">°F</span></div>
     <div class="tile"><span class="l">OIL PRESS? · CAN 2A0</span><span class="v" id="dOilP">--</span><span class="u">psi</span></div>
-    <div class="tile"><span class="l">TRANS? · CAN 310</span><span class="v" id="dTrans">--</span><span class="u" id="dTransRaw">°F (estimate) · raw --</span></div>
+    <div class="tile"><span class="l">ODOMETER · CAN 310</span><span class="v" id="dTrans">--</span><span class="u" id="dTransRaw">mi · bytes 4-6</span></div>
   </div>
   <div class="row" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center">
     <span>CLUSTER NOW:</span>
@@ -451,8 +451,9 @@ function showDecode(){
   $("dCool").textContent=cool==null?"--":c2f(cool-40).toFixed(0);
   $("dOilT").textContent=oilT==null?"--":c2f(oilT-40).toFixed(0);
   $("dOilP").textContent=oilP==null?"--":(oilP*4*0.145038).toFixed(0);
-  $("dTrans").textContent=tr==null?"--":c2f(tr*0.458-13.6).toFixed(0);
-  $("dTransRaw").textContent="°F (estimate) · raw "+(tr==null?"--":tr);
+  // CAN 310 bytes 4-6 = odometer in 0.1 km (Dec 28 drive). Byte 6 alone was the old, wrong "trans temp".
+  const o4=cByte("310",4),o5=cByte("310",5);
+  $("dTrans").textContent=tr==null||o4==null?"--":(((o4<<16)|(o5<<8)|tr)/10*0.621371).toFixed(1);
 }
 $("bMark").onclick=()=>{
   const n=id=>{const v=parseFloat($(id).value);return isNaN(v)?null:v;};
