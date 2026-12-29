@@ -2,6 +2,13 @@
 
 All dates 2026. Versions match the build label on the SYS screen.
 
+## Rollback point: v1.3 (Dec 29)
+- Commit [`f9945db`](https://github.com/GrimsockDesign/riglink/tree/f9945dbdd31589bd798780498d128eb2a2623325) (PR #8) is the first build where Kris confirmed on the truck that all the parameter readings work. Steps to go back to it are in the README under "Rolling back".
+- Known issues in v1.3, reported from the same drive. Causes not confirmed yet:
+  - **RAVEN acts as if she's on demo data and offline.** On load she says she can't reach her server, then reads out the demo readings, even with the tablet online. Questions aren't answered; they are only queued.
+  - **The CX link drops after about 5–7 minutes**, also with nobody talking to RAVEN. The gauges go blank and RAVEN gives no alert.
+- README and the Worker README brought up to date with v1.3. No app code changed.
+
 ## dash v1.3: real trans temp, real gear, real odometer (Dec 29)
 From the Dec 28 OBDb probe drive (5 cluster marks, cold to warm):
 - TRANS TEMP now comes from the transmission module itself (TCM Mode 22 04FE, °C = byte − 40). Against the cluster: 42/42, 136/134, 163/163, 180/179 °F. The "estimate" flag is gone.
