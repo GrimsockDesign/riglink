@@ -32,6 +32,8 @@ The provider-side spend limit (Anthropic Console) is the hard backstop: KV count
 6. **Code.** Edit code → replace everything with `raven-worker.js` from this folder → Deploy.
 7. **Tablet and desktop.** SYS → RAVEN LINK: paste the Worker URL and the new device token → SAVE + TEST. It should say "Linked" with today's count.
 
+The Worker doesn't update when the repo does. After any change to `raven-worker.js`, repeat step 6. The last change to it was with dash v1.2.1 (Dec 19); v1.2.2 and v1.3 need no redeploy. To go back to the v1.3 version, paste [`raven-worker.js` from commit `f9945db`](https://github.com/GrimsockDesign/riglink/blob/f9945dbdd31589bd798780498d128eb2a2623325/worker/raven-worker.js).
+
 ## Emergency stop
 
 Worker → Settings → Variables and Secrets → Add, type **Text**, name `RAVEN_DISABLED`, value the reason (for example `keys rotated Dec 4`) → Deploy. To reopen, delete the variable and deploy. To clear a tripped breaker early, delete the `breaker` key in the `raven-usage` KV namespace.
@@ -43,4 +45,4 @@ Worker → Settings → Variables and Secrets → Add, type **Text**, name `RAVE
 
 ## What it sends
 
-Each question goes to Anthropic with the last few turns of the conversation and a text snapshot of the truck: live readings, trip, codes, maintenance due and open issues. Spoken replies go to ElevenLabs as text. The Worker stores only daily counters, not questions or answers.
+Each question goes to Anthropic with the last few turns of the conversation and a text snapshot of the truck: live readings, trip, codes, maintenance due, open issues, and the truck's baseline and service history imported in MAINT. Spoken replies go to ElevenLabs as text. The Worker stores only daily counters, not questions or answers.
